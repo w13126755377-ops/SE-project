@@ -1,7 +1,156 @@
 <script setup lang="ts">
-import WorkspacePage from '../WorkspacePage.vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import type { Enterprise } from '../../api/client'
+import type { Profile, Score } from '../../api/scoring'
+import { getTasks, getCandidates, getPlans, getCandidateDetail, generatePlan, reviewPlan, exportPlan, type Task, type Plan } from '../../api/planning'
+
+const route = useRoute(), router = useRouter()
+const tasks = ref<Task[]>([]), taskId = ref(''), candidates = ref<Enterprise[]>([]), plans = ref<Plan[]>([])
+const selected = ref<Enterprise>(), profile = ref<Profile>(), score = ref<Score>(), activePlan = ref<Plan>()
+const loading = ref(false), detailLoading = ref(false), busy = ref(false), error = ref(''), comment = ref('')
+const task = computed(() => tasks.value.find(t => t.shortboard_id === taskId.value))
+const labels: Record<string, string> = { draft: '草稿', in_review: '待核验', finalized: '已定稿', archived: '已归档' }
+let controller: AbortController | undefined, detailController: AbortController | undefined
+let disposed = false
+
+async function load() {
+  controller?.abort()
+  const current = controller = new AbortController()
+  loading.value = true; error.value = ''
+  selected.value = undefined; profile.value = undefined; score.value = undefined
+  detailController?.abort()
+  try {
+    const [newTasks, ledger] = await Promise.all([getTasks(current.signal), getPlans(current.signal)])
+    if (current.signal.aborted) return
+    tasks.value = newTasks; plans.value = ledger.items
+    const requested = typeof route.query.target_segment === 'string' ? route.query.target_segment : ''
+    taskId.value = requested
+      ? newTasks.find(t => t.link_node === requested)?.shortboard_id || ''
+      : newTasks.find(t => t.shortboard_id === taskId.value)?.shortboard_id || newTasks[0]?.shortboard_id || ''
+    if (requested && !taskId.value) error.value = '当前环节未列入 D1 短板清单，请选择已有补链任务。'
+    candidates.value = taskId.value ? (await getCandidates(taskId.value, current.signal)).items : []
+    if (current.signal.aborted) return
+    const id = Number(route.query.enterprise_id)
+    const item = candidates.value.find(e => e.id === id)
+    if (item) void inspect(item)
+  } catch (e) { if (!current.signal.aborted) error.value = e instanceof Error ? e.message : '无法读取规划数据' }
+  finally { if (!current.signal.aborted) loading.value = false }
+}
+
+async function chooseTask() {
+  await router.replace({ path: '/planning', query: { target_segment: task.value?.link_node } })
+}
+
+async function inspect(item: Enterprise) {
+  detailController?.abort()
+  const current = detailController = new AbortController()
+  selected.value = item; profile.value = undefined; score.value = undefined
+  detailLoading.value = true; error.value = ''
+  try {
+    const result = await getCandidateDetail(item.id, task.value!.link_node, current.signal)
+    if (!current.signal.aborted) { profile.value = result.profile; score.value = result.score }
+  } catch (e) { if (!current.signal.aborted) error.value = e instanceof Error ? e.message : '无法读取企业信息' }
+  finally { if (!current.signal.aborted) detailLoading.value = false }
+}
+
+async function act(action: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true; error.value = ''
+  try { await action() }
+  catch (e) { if (!disposed) error.value = e instanceof Error ? e.message : '操作失败，请重试' }
+  finally { if (!disposed) busy.value = false }
+}
+
+async function generate() {
+  if (!selected.value || !task.value) return
+  const id = selected.value.id, currentTask = taskId.value
+  await act(async () => {
+    const plan = await generatePlan(id, currentTask)
+    if (disposed) return
+    activePlan.value = plan; comment.value = ''
+    plans.value = (await getPlans()).items
+  })
+}
+
+async function review(action: string) {
+  if (!activePlan.value) return
+  if (action === 'reject' && !comment.value.trim()) { error.value = '驳回前请填写核验意见'; return }
+  const id = activePlan.value.plan_id
+  await act(async () => {
+    const updated = await reviewPlan(id, action, comment.value.trim())
+    if (disposed) return
+    activePlan.value = updated
+    plans.value = (await getPlans()).items
+    tasks.value = await getTasks()
+  })
+}
+
+async function download() {
+  if (!activePlan.value) return
+  const id = activePlan.value.plan_id
+  await act(async () => {
+    const data = await exportPlan(id)
+    if (disposed) return
+    const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }))
+    const link = document.createElement('a'); link.href = url; link.download = `${id}.md`; link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  })
+}
+
+watch(() => route.fullPath, load, { immediate: true })
+onBeforeUnmount(() => { disposed = true; controller?.abort(); detailController?.abort() })
 </script>
 
 <template>
-  <WorkspacePage role="planning" />
+  <section class="planning">
+    <header><div><p class="eyebrow">PLANNING</p><h1>规划专班</h1><p>围绕补链任务，核对企业资料与政策，形成招商方案。</p></div><button :disabled="loading || busy" @click="load">刷新数据</button></header>
+    <p class="notice">中期演示：方案使用规则模板，提交核验后可定稿。本次台账保存在服务内存中，后端重启后清空；审核操作暂未接入账号体系。</p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="loading" role="status">正在读取补链任务与企业…</p>
+    <template v-else>
+      <div class="workspace">
+        <aside class="panel"><h2>补链任务</h2><p class="muted">当前使用全部样本，与领导视图的“全部样本”口径一致。</p>
+          <p v-if="!tasks.length">当前样本没有待处理短板。</p>
+          <label v-else>选择环节<select v-model="taskId" :disabled="busy" @change="chooseTask"><option v-for="t in tasks" :key="t.shortboard_id" :value="t.shortboard_id">{{ t.link_node }}</option></select></label>
+          <template v-if="task"><p>{{ task.gap_type }}</p><p>{{ task.gap_desc }}</p><p class="muted">来源：{{ task.basis_source }}</p><p>已定稿 {{ task.plan_done_count }} 份</p>
+            <RouterLink :to="{ path: '/specialist', query: { target_segment: task.link_node } }">到专员视图查看排序 →</RouterLink>
+          </template>
+        </aside>
+        <section class="panel"><h2>候选企业 <small>{{ candidates.length }} 家</small></h2>
+          <p v-if="!candidates.length">该环节暂无候选样本。缺失环节仍需补充候选企业数据。</p>
+          <div class="companies"><button v-for="item in candidates" :key="item.id" :class="{ chosen: selected?.id === item.id }" :disabled="busy" @click="inspect(item)"><strong>{{ item.name }}</strong><span>{{ item.region }} · {{ item.chain_segment }}</span></button></div>
+        </section>
+      </div>
+      <section v-if="selected" class="panel details"><h2>{{ selected.name }}</h2>
+        <p v-if="detailLoading" role="status">正在核对画像与评分…</p>
+        <template v-else-if="profile && score">
+          <p>考察优先级：{{ score.total_score }}–{{ score.score_upper_bound }} 分；资料覆盖度 {{ Math.round(score.coverage * 100) }}%。</p>
+          <p class="muted">规则 {{ score.rule_version }} · 评估日 {{ score.as_of }}；分数区间反映缺失资料，不代表落地成功概率。</p>
+          <p v-if="profile.missing_dims.length">待补资料：{{ profile.missing_dims.join('、') }}</p>
+          <details><summary>画像字段与来源</summary><pre>{{ JSON.stringify(profile.dimensions, null, 2) }}</pre></details>
+          <button class="primary" :disabled="busy" @click="generate">{{ busy ? '正在处理…' : '生成方案草稿' }}</button>
+        </template>
+        <button v-else @click="inspect(selected)">重试读取企业资料</button>
+      </section>
+      <section class="panel ledger"><h2>方案台账</h2><p v-if="!plans.length">还没有方案。选择候选企业后生成草稿。</p>
+        <div class="table-scroll"><table v-if="plans.length"><thead><tr><th>方案编号</th><th>企业</th><th>环节</th><th>状态</th><th>生成时间</th><th></th></tr></thead><tbody><tr v-for="p in plans" :key="p.plan_id"><td>{{ p.plan_id }}</td><td>{{ p.context_ref.enterprise_name || p.enterprise_id }}</td><td>{{ p.context_ref.target_segment }}</td><td>{{ labels[p.status] || p.status }}</td><td>{{ p.created_at }}</td><td><button :disabled="busy" @click="activePlan = p; comment = ''">查看</button></td></tr></tbody></table></div>
+      </section>
+      <section v-if="activePlan" class="panel plan"><header><h2>{{ activePlan.context_ref.enterprise_name }} · 方案</h2><button :disabled="busy" @click="activePlan = undefined">收起</button></header>
+        <p class="notice">模板生成 · {{ labels[activePlan.status] }} · {{ activePlan.template_id }}。请核对事实、政策适用条件与来源。</p>
+        <h3>推介要点</h3><ul><li v-for="(line, i) in activePlan.plan.highlights" :key="i">{{ line }}</li></ul>
+        <h3>匹配政策</h3><p v-if="!activePlan.plan.matched_policies.length">暂无匹配政策，不生成虚构条款。</p>
+        <article v-for="p in activePlan.plan.matched_policies" :key="p.policy_id"><h4>{{ p.name }}</h4><p>{{ p.clause }}</p><p>{{ p.match_reason }}</p><a v-if="p.source && /^https?:\/\//.test(p.source)" :href="p.source" target="_blank" rel="noopener noreferrer">查看政策来源 ↗</a></article>
+        <h3>谈判建议</h3><ul><li v-for="(line, i) in activePlan.plan.negotiation_points" :key="i">{{ line }}</li></ul>
+        <h3>行动建议</h3><article v-for="(step, i) in activePlan.plan.action_steps" :key="i"><h4>{{ step.stage }}</h4><p>{{ step.actions.join('；') }}</p><p class="muted">建议责任：{{ step.owner_suggest }} · 建议时间：{{ step.timeline }}</p></article>
+        <p v-if="activePlan.review.reviewed_at">核验记录：{{ activePlan.review.reviewer }} · {{ activePlan.review.reviewed_at }} · {{ activePlan.review.comment }}</p>
+        <label v-if="activePlan.status === 'in_review'">核验意见<textarea v-model="comment" :disabled="busy" placeholder="驳回时必填" /></label>
+        <div class="actions"><button v-if="activePlan.status === 'draft'" :disabled="busy" @click="review('submit')">提交核验</button><template v-if="activePlan.status === 'in_review'"><button :disabled="busy" @click="review('finalize')">采纳定稿</button><button :disabled="busy" @click="review('reject')">驳回修改</button></template><button :disabled="busy" @click="download">导出 Markdown</button></div>
+      </section>
+    </template>
+  </section>
 </template>
+
+<style scoped>
+.planning{max-width:1440px;margin:auto;padding:120px 40px 80px;color:#f4f5f7}header{display:flex;justify-content:space-between;align-items:center;gap:24px}h1{font-size:42px;margin:12px 0}h2{font-size:24px;margin:0 0 24px}h3{margin-top:32px}p,li{line-height:1.8}p{margin:10px 0}small,.muted{color:#aab4c1;font-size:14px}.eyebrow{color:#5986fa;letter-spacing:.12em}.notice{padding:16px;border-left:3px solid #5986fa;background:#15191f;color:#c6ccd7}.error{padding:16px;border:1px solid #e7b66c;color:#e7b66c}.workspace{display:grid;grid-template-columns:320px 1fr;gap:24px;margin-top:32px}.panel{background:#131518;padding:28px;border:1px solid #343940}.details,.ledger,.plan{margin-top:24px}button,select,textarea{font:inherit;color:inherit;background:#1c2129;border:1px solid #475161;padding:12px;cursor:pointer}button:hover,button.chosen{border-color:#5986fa}button:disabled{opacity:.5;cursor:wait}select,textarea{display:block;width:100%;margin:12px 0;box-sizing:border-box}textarea{min-height:90px}a{color:#8cabff}.companies{display:grid;gap:12px;max-height:420px;overflow:auto}.companies button{text-align:left}.companies span{display:block;margin-top:8px;color:#aab4c1;font-size:14px}.primary{margin-top:20px;background:#315bcc}.table-scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:12px;border-bottom:1px solid #343940;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6}article{border-top:1px dotted #475161;padding:12px 0}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}@media(max-width:800px){.planning{padding:100px 20px 40px}.workspace{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}.panel{padding:20px}}
+</style>

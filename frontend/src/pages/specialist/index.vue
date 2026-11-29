@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import {
@@ -21,6 +22,7 @@ import {
   smallLogoMarks,
 } from '../../data/enterpriseLogos'
 gsap.registerPlugin(ScrollTrigger)
+const route = useRoute()
 const root = ref<HTMLElement>(),
   results = ref<HTMLElement>(),
   input = ref<HTMLInputElement>(),
@@ -31,6 +33,10 @@ const keyword = ref(''),
   loading = ref(false),
   searched = ref(false),
   error = ref('')
+watch(() => route.query.target_segment, value => {
+  segment.value = typeof value === 'string' && segments.includes(value) ? value : ''
+  if (root.value) void search(false)
+}, { immediate: true })
 const selected = ref<Score>(),
   profile = ref<Profile>(),
   detailError = ref(''),
@@ -324,6 +330,7 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <p class="card-description">{{ item.target_segment }}</p>
+            <RouterLink class="planning-link" :to="{ path: '/planning', query: { enterprise_id: item.enterprise_id, target_segment: item.target_segment } }">查看补链任务与方案 →</RouterLink>
             <div class="brand-panel">
               <img
                 v-if="logo(item.name)"

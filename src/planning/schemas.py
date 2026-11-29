@@ -8,7 +8,7 @@ D1 短板、D4 评分接口尚未交付，对应模型按预留口径保留，�
 """
 
 from enum import Enum
-from typing import Optional
+from typing import Optional, Literal
 
 from pydantic import BaseModel, Field
 
@@ -165,8 +165,8 @@ class GenerateRequest(BaseModel):
     enterprise_id: int
     shortboard_id: str
     template_id: str = "TPL-ONE-COMPANY-v1"
-    mode: str = "auto"          # auto / llm / template
-    policy_limit: int = 5
+    mode: Literal['auto', 'template'] = "auto"
+    policy_limit: int = Field(default=5, ge=1, le=20)
 
 
 class StatusRequest(BaseModel):

@@ -127,6 +127,7 @@ watch([region, refresh], async ([selectedRegion], _, onCleanup) => {
               </div>
               <p class="muted">{{ evidenceText(item) }}</p>
               <p>{{ item.recommendation }}</p>
+              <p><RouterLink :to="{ path: '/specialist', query: { target_segment: item.segment } }">查看该环节候选企业 →</RouterLink></p>
               <button
                 type="button"
                 class="evidence-toggle"

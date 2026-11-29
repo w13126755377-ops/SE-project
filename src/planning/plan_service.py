@@ -12,8 +12,8 @@ fit_score 为空不阻断生成，方案按画像组织并标注"评分待补"�
 from datetime import datetime
 from typing import Optional, Protocol
 
-from policy_matcher import match_policies
-from schemas import (
+from .policy_matcher import match_policies
+from .schemas import (
     ActionStep,
     EnterpriseProfile,
     EnterpriseListItem,
@@ -45,7 +45,7 @@ class UpstreamRepository(Protocol):
     def get_shortboard(self, shortboard_id: str) -> ShortboardItem: ...
     def list_candidates(self, shortboard_id: str | None) -> list[EnterpriseListItem]: ...
     def get_profile(self, enterprise_id: int) -> EnterpriseProfile: ...
-    def get_score(self, enterprise_id: int) -> ScoreResult: ...
+    def get_score(self, enterprise_id: int, target_segment: str) -> ScoreResult: ...
     def get_policies(self, enterprise_id: int, limit: int) -> list[PolicyItem]: ...
 
 
@@ -80,12 +80,15 @@ def _fallback_body(
     """规则模板兜底：素材全部来自数据库字段，不引入库外事实。"""
     highlights = [
         f"{profile.name}主营{_industry_name(profile)}，"
-        f"可补本地{shortboard.link_node}环节缺口。",
+        f"可作为本地{shortboard.link_node}环节的候选摸排对象，实际补链能力待核验。",
     ]
     if score.fit_score is not None:
-        highlights.append(f"适配总分 {score.fit_score}；评分理由：{'；'.join(score.reasons[:2])}。")
+        highlights.append(f"考察优先级贡献下界 {score.fit_score}；评分理由：{'；'.join(score.reasons[:2])}。")
     else:
         highlights.append("适配评分待 D4 补充，方案要点以画像公开信息为准。")
+
+    if score.risk_note:
+        highlights.append(score.risk_note)
 
     negotiation = ["以补链缺口为切入，介绍本地载体与配套条件。"]
     if score.risk_note:
@@ -143,7 +146,9 @@ def generate_plan(
     """生成方案草稿。mode: auto / llm / template。"""
     shortboard = repo.get_shortboard(shortboard_id)
     profile = repo.get_profile(enterprise_id)
-    score = repo.get_score(enterprise_id)
+    if (profile.dimensions.get('行业环节') or {}).get('chain_segment') != shortboard.link_node:
+        raise ValueError('企业所属环节与补链任务不一致')
+    score = repo.get_score(enterprise_id, shortboard.link_node)
 
     score_status = "scored" if score.fit_score is not None else "missing"
     policies = repo.get_policies(enterprise_id, policy_limit)
@@ -193,6 +198,9 @@ def generate_plan(
             "profile_snapshot_id": f"PS-{enterprise_id}",
             "score_snapshot_id": f"SS-{enterprise_id}",
             "score_status": score_status,
+            "score": score.model_dump(),
+            "enterprise_name": profile.name,
+            "target_segment": shortboard.link_node,
             "shortboard_id": shortboard_id,
         },
         trace={"fallback_reason": fallback_reason, "template_id": template_id},

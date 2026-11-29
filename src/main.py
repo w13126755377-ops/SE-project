@@ -11,8 +11,10 @@ from src.query_service import enterprise_profile, list_enterprises, match_polici
 from src.schemas import EnterpriseImportRequest, PolicyImportRequest
 from src.scoring.engine import rules as scoring_rules
 from src.scoring.service import rank_enterprises, score_one
+from src.planning.api_routes import router as planning_router
 
 app = FastAPI(title="链式智能招商推荐系统 数据服务")
+app.include_router(planning_router)
 
 _import_lock = threading.Lock()
 

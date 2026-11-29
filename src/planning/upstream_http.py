@@ -17,7 +17,7 @@ import json
 import urllib.parse
 import urllib.request
 
-from schemas import (
+from .schemas import (
     EnterpriseListItem,
     EnterpriseProfile,
     PolicyItem,

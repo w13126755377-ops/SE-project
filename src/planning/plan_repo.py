@@ -8,7 +8,7 @@
 
 from datetime import datetime
 
-from schemas import PlanDetail, PlanStatus, ReviewAction
+from .schemas import PlanDetail, PlanStatus, ReviewAction
 
 
 class InMemoryPlanRepository:

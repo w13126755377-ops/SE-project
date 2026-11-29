@@ -6,7 +6,7 @@ export async function request<T>(path:string,options:RequestInit={}):Promise<T>{
  const signal=options.signal?AbortSignal.any([options.signal,timeout.signal]):timeout.signal
  try{
   const response=await fetch(`/api/v1${path}`,{...options,signal,headers:{Accept:'application/json',...options.headers}})
-  if(!response.ok)throw new ApiError(`请求失败（${response.status}）`,response.status)
+  if(!response.ok){const body=typeof response.json==='function'?await response.json().catch(()=>null):null;throw new ApiError(body?.detail?.message||`请求失败（${response.status}）`,response.status)}
   const envelope=await response.json() as Envelope<T>
   if(typeof envelope.code!=='number')throw new ApiError('接口返回格式不正确',502)
   if(envelope.code!==0)throw new ApiError(envelope.message||'请求未成功',envelope.code)

@@ -10,7 +10,7 @@
 
 from dataclasses import dataclass
 
-from schemas import EnterpriseProfile, MatchedPolicy, PolicyItem
+from .schemas import EnterpriseProfile, MatchedPolicy, PolicyItem
 
 
 def _dimension_from_reasons(reasons: list[str]) -> str:
