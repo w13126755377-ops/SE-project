@@ -72,3 +72,23 @@ export function getSegmentEvidence(scope: Scope, segment: string, page: number, 
   query.set('page_size', '10')
   return request<EvidencePage>(`/enterprises?${query}`, { signal })
 }
+
+export function getEnterprises(filters: { segment?: string; region?: string }, page: number, signal?: AbortSignal) {
+  const query = new URLSearchParams()
+  if (filters.segment) query.set('chain_segment', filters.segment)
+  if (filters.region) query.set('region', filters.region)
+  query.set('page', String(page))
+  query.set('page_size', '50')
+  return request<EvidencePage>(`/enterprises?${query}`, { signal })
+}
+
+export interface LeadershipOverview {
+  data_quality: { enterprise_count: number; policy_count: number; segment_count: number; with_source_ratio: number }
+  qualifications: { name: string; count: number }[]
+  regions: { region: string; count: number }[]
+  policy_types: { type: string; count: number }[]
+}
+
+export function getLeadershipOverview(signal?: AbortSignal) {
+  return request<LeadershipOverview>('/leadership/overview', { signal })
+}

@@ -6,8 +6,8 @@
   --color-rule:#c2c6cd; --color-rule-dark:#4b515b;
   --font-sans:'Inter','Noto Sans SC',sans-serif;
   --font-mono:ui-monospace,'Cascadia Mono',Consolas,monospace;
-  --text-xs:12.444px; --text-sm:14.222px; --text-base:16px;
-  --text-card:18.674px; --text-feature:clamp(26px,3.0556vw,48px);
+  --text-xs:14px; --text-sm:16px; --text-base:18px;
+  --text-card:21px; --text-feature:clamp(28px,3.2vw,52px);
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
   --space-6:24px; --space-8:32px; --space-12:48px; --space-16:64px;
   --page-gutter:clamp(16px,1.3889vw,28px); --nav-height:56px;

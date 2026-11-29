@@ -9,6 +9,7 @@ fit_score 为空不阻断生成，方案按画像组织并标注"评分待补"�
 作者：赵帅臣（3240102154 · 软工 2402 班） · 方案生成岗
 """
 
+import json
 from datetime import datetime
 from typing import Optional, Protocol
 
@@ -24,7 +25,7 @@ from .schemas import (
     PolicyItem,
     ReviewInfo,
     ScoreResult,
-    ShortboardItem,
+    SegmentOption,
 )
 
 
@@ -39,11 +40,10 @@ class LlmClient(Protocol):
 
 
 class UpstreamRepository(Protocol):
-    """上游数据读取协议：D1 短板 / D2 筛选 / D3 画像 / D4 评分 / 政策库。"""
+    """上游数据读取协议：目标环节 / D2 筛选 / D3 画像 / D4 评分 / 政策库。"""
 
-    def list_shortboards(self) -> list[ShortboardItem]: ...
-    def get_shortboard(self, shortboard_id: str) -> ShortboardItem: ...
-    def list_candidates(self, shortboard_id: str | None) -> list[EnterpriseListItem]: ...
+    def list_segments(self) -> list[SegmentOption]: ...
+    def list_candidates(self, segment: str | None) -> list[EnterpriseListItem]: ...
     def get_profile(self, enterprise_id: int) -> EnterpriseProfile: ...
     def get_score(self, enterprise_id: int, target_segment: str) -> ScoreResult: ...
     def get_policies(self, enterprise_id: int, limit: int) -> list[PolicyItem]: ...
@@ -74,32 +74,69 @@ def _validate_body(body: dict) -> PlanBody:
 def _fallback_body(
     profile: EnterpriseProfile,
     score: ScoreResult,
-    shortboard: ShortboardItem,
+    target_segment: str,
     policies: list[PolicyItem],
 ) -> PlanBody:
     """规则模板兜底：素材全部来自数据库字段，不引入库外事实。"""
-    highlights = [
-        f"{profile.name}主营{_industry_name(profile)}，"
-        f"可作为本地{shortboard.link_node}环节的候选摸排对象，实际补链能力待核验。",
-    ]
-    if score.fit_score is not None:
-        highlights.append(f"考察优先级贡献下界 {score.fit_score}；评分理由：{'；'.join(score.reasons[:2])}。")
-    else:
-        highlights.append("适配评分待 D4 补充，方案要点以画像公开信息为准。")
+    base = _dim(profile, "基础信息")
+    scale = _dim(profile, "经营规模")
+    tech = _dim(profile, "技术/资质") or {}
+    tech_qual = tech.get("tech_qualifications") or {}
+    if isinstance(tech_qual, str):
+        try:
+            tech_qual = json.loads(tech_qual)
+        except (ValueError, TypeError):
+            tech_qual = {}
+    patents = tech_qual.get("专利数") if isinstance(tech_qual, dict) else None
+    quals = tech_qual.get("资质") if isinstance(tech_qual, dict) else None
+    quals = [q for q in quals if isinstance(q, str)] if isinstance(quals, list) else []
 
+    highlights = [
+        f"{profile.name}主营{_industry_name(profile)}，属{target_segment}环节，"
+        f"可作为本地该环节的候选摸排对象。",
+    ]
+    overview = []
+    if base.get("founded_year"):
+        overview.append(f"成立 {base['founded_year']} 年")
+    if scale.get("employee_scale"):
+        overview.append(f"员工 {scale['employee_scale']}")
+    if scale.get("revenue_scale"):
+        overview.append(f"营收 {scale['revenue_scale']}")
+    if overview:
+        highlights.append("经营概况：" + "，".join(overview) + "。")
+
+    tech_bits = []
+    if patents is not None:
+        tech_bits.append(f"专利 {patents} 项")
+    if quals:
+        tech_bits.append("资质：" + "、".join(quals))
+    if tech_bits:
+        highlights.append("技术实力：" + "；".join(tech_bits) + "。")
+
+    if score.fit_score is not None:
+        highlights.append(
+            f"考察优先级 {score.fit_score} 分（规则 {score.score_version or '—'}）；"
+            f"评分依据：{'；'.join(score.reasons[:2])}。"
+        )
+    else:
+        highlights.append("适配评分待补充，方案要点以画像公开信息为准。")
     if score.risk_note:
         highlights.append(score.risk_note)
 
-    negotiation = ["以补链缺口为切入，介绍本地载体与配套条件。"]
+    negotiation = ["以本地集成电路产业链配套与载体条件为切入，突出环节匹配度与落地可行性。"]
+    if quals:
+        negotiation.append(f"围绕企业技术资质（{'、'.join(quals)}），重点谈政策兑现与配套支持。")
+    if scale.get("employee_scale"):
+        negotiation.append(f"结合其 {scale['employee_scale']} 的团队规模，说明本地人才与产线承载能力。")
     if score.risk_note:
         negotiation.append(f"如实回应风险关切：{score.risk_note}")
 
     steps = [
-        ActionStep(stage="对接准备", actions=["核验企业扩产计划与投资规模", "准备政策包与载体方案"],
+        ActionStep(stage="对接准备", actions=["核验企业扩产计划与投资意向", "整理载体、政策包与配套清单"],
                    owner_suggest="招商专班", timeline="第 1–2 周"),
-        ActionStep(stage="上门对接", actions=["拜访企业总部", "安排园区考察"],
+        ActionStep(stage="上门对接", actions=["拜访企业总部 / 主要基地", "安排园区与产线实地考察"],
                    owner_suggest="招商专班 + 园区", timeline="第 3–4 周"),
-        ActionStep(stage="落地跟进", actions=["形成意向条款", "推动立项选址"],
+        ActionStep(stage="落地跟进", actions=["形成意向条款与政策兑现方案", "推动立项选址与注册落地"],
                    owner_suggest="专班 + 决策层", timeline="第 5–8 周"),
     ]
     matched = match_policies(profile, policies)
@@ -110,7 +147,7 @@ def _fallback_body(
 def _build_prompt(
     profile: EnterpriseProfile,
     score: ScoreResult,
-    shortboard: ShortboardItem,
+    target_segment: str,
     policies: list[PolicyItem],
     template_id: str,
 ) -> str:
@@ -124,7 +161,7 @@ def _build_prompt(
     return (
         f"# 角色\n你是产业链招商专班方案撰写助手，只能依据给定资料组织语言，"
         f"不得引入资料以外的企业事实、数据或政策条款。\n\n"
-        f"# 给定资料\n短板结论：{shortboard.gap_desc}\n"
+        f"# 给定资料\n目标环节：{target_segment}\n"
         f"企业画像：{profile.model_dump()}\n"
         f"评分与理由：{score_line}\n"
         f"政策候选集：\n{policy_lines}\n\n"
@@ -136,7 +173,7 @@ def _build_prompt(
 def generate_plan(
     plan_id: str,
     enterprise_id: int,
-    shortboard_id: str,
+    target_segment: str,
     repo: UpstreamRepository,
     llm: Optional[LlmClient],
     template_id: str,
@@ -144,11 +181,8 @@ def generate_plan(
     policy_limit: int,
 ) -> PlanDetail:
     """生成方案草稿。mode: auto / llm / template。"""
-    shortboard = repo.get_shortboard(shortboard_id)
     profile = repo.get_profile(enterprise_id)
-    if (profile.dimensions.get('行业环节') or {}).get('chain_segment') != shortboard.link_node:
-        raise ValueError('企业所属环节与补链任务不一致')
-    score = repo.get_score(enterprise_id, shortboard.link_node)
+    score = repo.get_score(enterprise_id, target_segment)
 
     score_status = "scored" if score.fit_score is not None else "missing"
     policies = repo.get_policies(enterprise_id, policy_limit)
@@ -161,7 +195,7 @@ def generate_plan(
 
     if mode != "template" and llm is not None:
         try:
-            prompt = _build_prompt(profile, score, shortboard, policies, template_id)
+            prompt = _build_prompt(profile, score, target_segment, policies, template_id)
             raw = llm.generate(prompt, template_id)
             body = _validate_body(raw)
             # 政策引用二次校验：只保留候选集内条目
@@ -175,7 +209,7 @@ def generate_plan(
             fallback_reason = str(exc)
 
     if body is None:
-        body = _fallback_body(profile, score, shortboard, policies)
+        body = _fallback_body(profile, score, target_segment, policies)
         generator = Generator.TEMPLATE
         if fallback_reason is None:
             fallback_reason = "按模板模式生成"
@@ -184,7 +218,7 @@ def generate_plan(
     return PlanDetail(
         plan_id=plan_id,
         enterprise_id=enterprise_id,
-        shortboard_id=shortboard_id,
+        target_segment=target_segment,
         status=PlanStatus.DRAFT,
         current_version_no=1,
         generator=generator,
@@ -200,8 +234,7 @@ def generate_plan(
             "score_status": score_status,
             "score": score.model_dump(),
             "enterprise_name": profile.name,
-            "target_segment": shortboard.link_node,
-            "shortboard_id": shortboard_id,
+            "target_segment": target_segment,
         },
         trace={"fallback_reason": fallback_reason, "template_id": template_id},
     )

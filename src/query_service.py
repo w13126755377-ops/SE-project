@@ -186,6 +186,31 @@ def segment_coverage(region=None, include_subregions=False, *, connection=None):
     return {"segments": segments, "total": total}
 
 
+def list_policies(region=None, industry=None):
+    """政策库列表：全部或按地域/行业筛选，供政策库浏览。"""
+    conn = connect()
+    try:
+        where, params = [], []
+        if region:
+            where.append("(region = ? OR region IS NULL OR region = '')")
+            params.append(region)
+        if industry:
+            where.append("(industry = ? OR industry IS NULL OR industry = '')")
+            params.append(industry)
+        clause = " WHERE " + " AND ".join(where) if where else ""
+        rows = conn.execute("SELECT * FROM policy" + clause + " ORDER BY id", params).fetchall()
+    finally:
+        conn.close()
+    items = [{
+        "id": r["id"], "title": r["title"], "region": r["region"],
+        "industry": r["industry"], "policy_type": r["policy_type"],
+        "issuer": r["issuer"], "publish_date": r["publish_date"],
+        "eligibility": r["eligibility"], "content": r["content"],
+        "source_url": r["source_url"],
+    } for r in rows]
+    return {"total": len(items), "items": items}
+
+
 def match_policies(enterprise_id=None, industry=None, region=None):
     """C2 政策匹配检索。按企业或行业+地域检索，返回匹配理由，不生成方案。"""
     conn = connect()
@@ -235,3 +260,73 @@ def match_policies(enterprise_id=None, industry=None, region=None):
             "match_reasons": reasons or ["未设条件，返回全部政策"],
         })
     return {"items": items}
+
+
+QUAL_CATEGORIES = [
+    ("单项冠军", "单项冠军"),
+    ("小巨人", "专精特新小巨人"),
+    ("专精特新", "专精特新"),
+    ("高新技术企业", "高新技术企业"),
+    ("科技型中小企业", "科技型中小企业"),
+]
+
+
+def leadership_overview():
+    """领导看板资源概览：数据质量、资质结构、地域分布、政策类型分布。"""
+    conn = connect()
+    try:
+        total = conn.execute("SELECT COUNT(*) FROM enterprise").fetchone()[0]
+        policy_count = conn.execute("SELECT COUNT(*) FROM policy").fetchone()[0]
+        segment_count = conn.execute("SELECT COUNT(*) FROM chain_segment").fetchone()[0]
+        with_source = conn.execute(
+            "SELECT COUNT(*) FROM enterprise WHERE source_url IS NOT NULL AND source_url != ''"
+        ).fetchone()[0]
+
+        qual_counts = {}
+        for r in conn.execute(
+            "SELECT tech_qualifications FROM enterprise WHERE tech_qualifications IS NOT NULL"
+        ).fetchall():
+            try:
+                tech = json.loads(r["tech_qualifications"])
+            except (ValueError, TypeError):
+                continue
+            quals = tech.get("资质") if isinstance(tech, dict) else None
+            if not isinstance(quals, list):
+                continue
+            for q in quals:
+                if not isinstance(q, str):
+                    continue
+                for keyword, category in QUAL_CATEGORIES:
+                    if keyword in q:
+                        qual_counts[category] = qual_counts.get(category, 0) + 1
+                        break
+
+        regions = [
+            {"region": r["region"], "count": r["c"]}
+            for r in conn.execute(
+                "SELECT region, COUNT(*) c FROM enterprise GROUP BY region ORDER BY c DESC"
+            ).fetchall()
+        ]
+        policy_types = [
+            {"type": r["policy_type"], "count": r["c"]}
+            for r in conn.execute(
+                "SELECT policy_type, COUNT(*) c FROM policy GROUP BY policy_type ORDER BY c DESC"
+            ).fetchall()
+        ]
+    finally:
+        conn.close()
+
+    return {
+        "data_quality": {
+            "enterprise_count": total,
+            "policy_count": policy_count,
+            "segment_count": segment_count,
+            "with_source_ratio": round(with_source / total, 4) if total else 0,
+        },
+        "qualifications": [
+            {"name": k, "count": v}
+            for k, v in sorted(qual_counts.items(), key=lambda x: -x[1])
+        ],
+        "regions": regions,
+        "policy_types": policy_types,
+    }

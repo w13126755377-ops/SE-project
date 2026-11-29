@@ -68,7 +68,7 @@ function eventTitle(event: Record<string, unknown>) {
         aria-label="关闭企业详情"
         @click="$emit('close')"
       >
-        ×</button
+        ← 返回检索结果</button
       ><button class="rule-entry motion-trigger" @click="$emit('rules')">
         <FlipText text="评分规则" />
       </button>
@@ -210,7 +210,7 @@ function eventTitle(event: Record<string, unknown>) {
   background: var(--color-blue);
   color: white;
   padding: 12px 24px;
-  font-size: 14px;
+  font-size: 16px;
 }
 .overview {
   display: grid;
@@ -220,7 +220,7 @@ function eventTitle(event: Record<string, unknown>) {
 }
 .eyebrow {
   color: var(--color-muted);
-  font-size: 14px;
+  font-size: 16px;
   margin-bottom: 20px;
 }
 .overview h1 {
@@ -241,7 +241,7 @@ function eventTitle(event: Record<string, unknown>) {
 }
 .total p {
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 14px;
   margin-top: 12px;
 }
 .facts {
@@ -251,7 +251,7 @@ function eventTitle(event: Record<string, unknown>) {
   margin: 64px 0 0;
 }
 .facts dt {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--color-muted);
 }
 .facts dd {
@@ -270,7 +270,7 @@ function eventTitle(event: Record<string, unknown>) {
   margin-bottom: 36px;
 }
 .coverage-note {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--color-muted);
   margin: -16px 0 28px;
 }
@@ -283,7 +283,7 @@ function eventTitle(event: Record<string, unknown>) {
   grid-template-columns: 1fr 64px 68px;
   gap: 24px;
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 14px;
   margin-bottom: 24px;
   text-align: right;
 }
@@ -296,7 +296,7 @@ function eventTitle(event: Record<string, unknown>) {
   align-items: center;
   gap: 24px;
   margin: 26px 0;
-  font-size: 14px;
+  font-size: 16px;
 }
 .dimension-name {
   line-height: 1.6;
@@ -425,7 +425,7 @@ function eventTitle(event: Record<string, unknown>) {
   line-height: 1.8;
 }
 .warnings {
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.8;
   color: var(--color-muted);
   padding-left: 20px;
@@ -505,7 +505,7 @@ function eventTitle(event: Record<string, unknown>) {
     gap: 16px;
   }
   .timeline time {
-    font-size: 12px;
+    font-size: 14px;
   }
   .event-content {
     padding-left: 26px;
@@ -534,7 +534,7 @@ function eventTitle(event: Record<string, unknown>) {
     margin-right: 76px;
   }
   .dimension-name {
-    font-size: 12px;
+    font-size: 14px;
   }
   .score-chart {
     padding: 20px 12px;

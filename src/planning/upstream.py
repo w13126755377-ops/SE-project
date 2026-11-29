@@ -1,29 +1,27 @@
-"""Adapt shared D1/D2/D3/D4 services to the existing planning contract."""
+"""Adapt shared D2/D3/D4 services to the standalone planning contract.
+
+目标环节来自产业链环节字典（5 个环节），不依赖 D1 短板诊断；方案台账、
+生成、核验、导出为本岗自建。仓储与 LLM 客户端通过依赖注入替换，
+本期用内存仓储 + 模板兜底。
+
+作者：赵帅臣（3240102154 · 软工 2402 班） · 方案生成岗
+"""
 import json
 from src.leadership_service import diagnose_shortages
 from src.query_service import enterprise_profile, list_enterprises, match_policies
 from src.scoring.service import score_one
-from .schemas import EnterpriseListItem, EnterpriseProfile, PolicyItem, ScoreResult, ShortboardItem
+from .schemas import EnterpriseListItem, EnterpriseProfile, PolicyItem, ScoreResult, SegmentOption
 
 
 class ServiceUpstreamRepository:
-    def list_shortboards(self):
+    def list_segments(self):
         diagnosis = diagnose_shortages()
-        return [ShortboardItem(
-            shortboard_id=f"SB-{item['segment']}", link_node=item['segment'],
-            gap_type='样本未覆盖' if item['status'] == 'missing' else '覆盖偏薄',
-            gap_desc=f"样本企业 {item['count']} 家，占比 {item['ratio']:.1%}；仅为样本覆盖判断。",
-            basis_source='D1 短板诊断（企业名录与环节字典）', candidate_count=item['count'],
-        ) for item in diagnosis['shortages']]
+        return [SegmentOption(
+            segment=item['segment'], definition=item['definition'],
+            candidate_count=item['count'],
+        ) for item in diagnosis['segments']]
 
-    def get_shortboard(self, shortboard_id):
-        for item in self.list_shortboards():
-            if item.shortboard_id == shortboard_id:
-                return item
-        raise ValueError('补链任务不存在或已不在当前短板清单中')
-
-    def list_candidates(self, shortboard_id=None):
-        segment = self.get_shortboard(shortboard_id).link_node if shortboard_id else None
+    def list_candidates(self, segment=None):
         result, page = [], 1
         while True:
             data = list_enterprises(segments=segment, page=page, page_size=100)

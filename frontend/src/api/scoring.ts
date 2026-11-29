@@ -47,6 +47,8 @@ export interface Rules {
 export async function searchScores(
   segment: string,
   keyword: string,
+  employeeScale: string,
+  region: string,
   signal: AbortSignal,
 ) {
   const groups = await Promise.all(
@@ -56,6 +58,8 @@ export async function searchScores(
         keyword,
         page_size: '100',
       })
+      if (employeeScale) q.set('employee_scale', employeeScale)
+      if (region) q.set('region', region)
       return (
         await request<{ items: Score[] }>(`/scoring/rankings?${q}`, { signal })
       ).items

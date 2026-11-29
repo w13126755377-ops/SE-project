@@ -7,7 +7,7 @@ from fastapi import FastAPI, Query
 from src.bootstrap import ensure_database
 from src.import_service import import_enterprises, import_policies, import_status
 from src.leadership_service import diagnose_shortages
-from src.query_service import enterprise_profile, list_enterprises, match_policies, segment_coverage
+from src.query_service import enterprise_profile, leadership_overview as leadership_overview_data, list_enterprises, list_policies, match_policies, segment_coverage
 from src.schemas import EnterpriseImportRequest, PolicyImportRequest
 from src.scoring.engine import rules as scoring_rules
 from src.scoring.service import rank_enterprises, score_one
@@ -44,10 +44,11 @@ def score_rules():
 
 @app.get('/api/v1/scoring/rankings')
 def rankings(target_segment: str = Query(..., min_length=1), keyword: str = Query(None),
+             employee_scale: str = Query(None), region: str = Query(None),
              page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
              as_of: date = Query(None)):
     try:
-        return _ok(rank_enterprises(target_segment, keyword, page, page_size, as_of))
+        return _ok(rank_enterprises(target_segment, keyword, employee_scale, region, page, page_size, as_of))
     except ValueError as error:
         return {'code': 400, 'message': str(error), 'data': None}
 
@@ -135,6 +136,17 @@ def leadership_shortages(
     include_subregions: bool = Query(False, description="包含下辖区域"),
 ):
     return _ok(diagnose_shortages(region, include_subregions))
+
+
+@app.get("/api/v1/leadership/overview")
+def leadership_overview():
+    return _ok(leadership_overview_data())
+
+
+@app.get("/api/v1/policies")
+def policies(region: str = Query(None, description="按地域筛选"),
+             industry: str = Query(None, description="按行业筛选")):
+    return _ok(list_policies(region, industry))
 
 
 @app.get("/api/v1/policies/match")

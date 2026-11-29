@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
+import { computed, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -29,10 +29,14 @@ const root = ref<HTMLElement>(),
   rulesDialog = ref<HTMLDialogElement>()
 const keyword = ref(''),
   segment = ref(''),
+  employeeScale = ref(''),
+  regionFilter = ref(''),
   items = ref<Score[]>([]),
   loading = ref(false),
   searched = ref(false),
   error = ref('')
+const scaleOptions = ['1-49 人', '100-499 人', '500-999 人', '1000-1999 人', '1000 人以上', '5000 人以上']
+const regionOptions = ['浙江省杭州市', '浙江省宁波市', '浙江省绍兴市', '浙江省衢州市', '浙江省湖州市']
 watch(() => route.query.target_segment, value => {
   segment.value = typeof value === 'string' && segments.includes(value) ? value : ''
   if (root.value) void search(false)
@@ -58,6 +62,33 @@ function logo(name: string) {
 function shortName(name: string) {
   return name.replace(/股份有限公司|有限责任公司|有限公司|\(.*?\)|（.*?）/g, '')
 }
+const sortBy = ref<'score_desc' | 'score_asc' | 'coverage_desc'>('score_desc')
+const onlyFav = ref(false)
+const compareIds = ref<number[]>([])
+const favorites = ref<Set<number>>(new Set())
+const compareItems = computed(() => compareIds.value.map(id => items.value.find(i => i.enterprise_id === id)).filter((x): x is Score => !!x))
+const compareDimensions = computed(() => compareItems.value[0]?.dimensions ?? [])
+const sortedItems = computed(() => {
+  const list = onlyFav.value ? items.value.filter(i => favorites.value.has(i.enterprise_id)) : items.value.slice()
+  if (sortBy.value === 'score_asc') list.sort((a, b) => a.total_score - b.total_score)
+  else if (sortBy.value === 'coverage_desc') list.sort((a, b) => b.coverage - a.coverage || b.total_score - a.total_score)
+  else list.sort((a, b) => b.total_score - a.total_score || b.coverage - a.coverage)
+  return list
+})
+function toggleCompare(id: number) {
+  const i = compareIds.value.indexOf(id)
+  if (i >= 0) compareIds.value.splice(i, 1)
+  else if (compareIds.value.length < 3) compareIds.value.push(id)
+}
+function toggleFavorite(id: number) {
+  const next = new Set(favorites.value)
+  next.has(id) ? next.delete(id) : next.add(id)
+  favorites.value = next
+}
+function scoreOf(c: Score, key: string) {
+  const d = c.dimensions.find(x => x.key === key)
+  return d?.score == null ? '—' : d.score.toFixed(1)
+}
 async function search(scroll = true) {
   searchAbort?.abort()
   const abort = (searchAbort = new AbortController())
@@ -68,6 +99,8 @@ async function search(scroll = true) {
     const data = await searchScores(
       segment.value,
       keyword.value.trim(),
+      employeeScale.value,
+      regionFilter.value,
       abort.signal,
     )
     if (!abort.signal.aborted) {
@@ -230,6 +263,10 @@ onBeforeUnmount(() => {
     <div v-show="!selected">
       <section class="search-stage" aria-label="检索企业">
         <div class="search-composition">
+          <div class="page-intro">
+            <h1>招商专员看板</h1>
+            <p>检索目标企业 · 查看六维画像与考察评分</p>
+          </div>
           <form class="search-form" @submit.prevent="search()">
             <div class="input-wrap">
               <svg
@@ -284,6 +321,16 @@ onBeforeUnmount(() => {
               {{ option || '全部环节' }}
             </button>
           </nav>
+          <div class="filter-row">
+            <select v-model="employeeScale" class="filter-select" aria-label="按规模筛选" @change="search(false)">
+              <option value="">全部规模</option>
+              <option v-for="s in scaleOptions" :key="s" :value="s">{{ s }}</option>
+            </select>
+            <select v-model="regionFilter" class="filter-select" aria-label="按地域筛选" @change="search(false)">
+              <option value="">全部地域</option>
+              <option v-for="r in regionOptions" :key="r" :value="r">{{ r }}</option>
+            </select>
+          </div>
         </div>
         <button
           class="browse-down"
@@ -299,6 +346,14 @@ onBeforeUnmount(() => {
         aria-label="企业检索结果"
         :aria-busy="loading"
       >
+        <div v-if="!loading && !error && items.length" class="results-toolbar">
+          <select v-model="sortBy" class="toolbar-select" aria-label="排序方式">
+            <option value="score_desc">总分 从高到低</option>
+            <option value="score_asc">总分 从低到高</option>
+            <option value="coverage_desc">覆盖度 从高到低</option>
+          </select>
+          <button class="fav-filter" :class="{ on: onlyFav }" @click="onlyFav = !onlyFav">☆ 只看收藏（{{ favorites.size }}）</button>
+        </div>
         <p v-if="loading" class="result-message" role="status">正在检索企业…</p>
         <div v-else-if="error" class="result-message" role="alert">
           <p>{{ error }}</p>
@@ -310,7 +365,7 @@ onBeforeUnmount(() => {
         </p>
         <div v-else class="company-grid">
           <article
-            v-for="item in items"
+            v-for="item in sortedItems"
             :key="item.enterprise_id"
             class="company-card"
             @mouseenter="hoverCard($event, true)"
@@ -330,7 +385,10 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <p class="card-description">{{ item.target_segment }}</p>
-            <RouterLink class="planning-link" :to="{ path: '/planning', query: { enterprise_id: item.enterprise_id, target_segment: item.target_segment } }">查看补链任务与方案 →</RouterLink>
+            <div class="card-actions">
+              <button class="cmp-toggle" :class="{ on: compareIds.includes(item.enterprise_id) }" @click.stop="toggleCompare(item.enterprise_id)">{{ compareIds.includes(item.enterprise_id) ? '✓ 对比中' : '+ 对比' }}</button>
+              <button class="fav-toggle" :class="{ on: favorites.has(item.enterprise_id) }" @click.stop="toggleFavorite(item.enterprise_id)">{{ favorites.has(item.enterprise_id) ? '★ 已收藏' : '☆ 收藏' }}</button>
+            </div>
             <div class="brand-panel">
               <img
                 v-if="logo(item.name)"
@@ -353,6 +411,23 @@ onBeforeUnmount(() => {
           </article>
         </div>
       </section>
+      <div v-if="compareIds.length >= 2" class="compare-tray">
+        <div class="compare-head">
+          <strong>企业对比（{{ compareIds.length }}/3）</strong>
+          <button @click="compareIds = []">清空</button>
+        </div>
+        <div class="compare-scroll">
+          <table class="compare-table">
+            <thead><tr><th>维度</th><th v-for="c in compareItems" :key="c.enterprise_id">{{ shortName(c.name) }}</th></tr></thead>
+            <tbody>
+              <tr><td>总分</td><td v-for="c in compareItems" :key="c.enterprise_id">{{ c.total_score.toFixed(1) }}</td></tr>
+              <tr v-for="d in compareDimensions" :key="d.key"><td>{{ d.label }}（{{ Math.round(d.weight * 100) }}%）</td><td v-for="c in compareItems" :key="c.enterprise_id">{{ scoreOf(c, d.key) }}</td></tr>
+              <tr><td>覆盖度</td><td v-for="c in compareItems" :key="c.enterprise_id">{{ Math.round(c.coverage * 100) }}%</td></tr>
+              <tr><td>缺失维度</td><td v-for="c in compareItems" :key="c.enterprise_id">{{ c.missing_dimensions.length ? c.missing_dimensions.join('、') : '无' }}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
     <SpecialistDetail
       v-if="selected"
@@ -570,6 +645,21 @@ onBeforeUnmount(() => {
 .search-composition {
   width: min(900px, calc(100% - 64px));
 }
+.page-intro {
+  text-align: center;
+  margin-bottom: 30px;
+}
+.page-intro h1 {
+  font-size: clamp(28px, 3.2vw, 40px);
+  letter-spacing: -0.02em;
+  color: #15171a;
+  font-weight: 600;
+}
+.page-intro p {
+  margin-top: 8px;
+  color: #7c828d;
+  font-size: 15px;
+}
 .search-form {
   display: flex;
   gap: 12px;
@@ -643,7 +733,7 @@ onBeforeUnmount(() => {
 }
 .rules-button {
   padding: 0 24px;
-  font-size: 14px;
+  font-size: 16px;
   white-space: nowrap;
 }
 .segment-nav {
@@ -658,7 +748,7 @@ onBeforeUnmount(() => {
   padding: 10px 0;
   background: none;
   color: #828994;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.5;
   white-space: nowrap;
   transition: color 0.25s;
@@ -683,6 +773,38 @@ onBeforeUnmount(() => {
 .segment-nav button:hover {
   color: #4f73c5;
 }
+.filter-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+.filter-select {
+  background: white;
+  border: 1px solid #eef0f4;
+  border-radius: 8px;
+  padding: 8px 14px;
+  color: #454b55;
+  font-size: 14px;
+  cursor: pointer;
+}
+.results-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 40px; }
+.toolbar-select { background: #17191d; color: #e8ebf0; border: 1px solid #343940; border-radius: 8px; padding: 8px 14px; }
+.fav-filter { background: #17191d; color: #a3aab5; border: 1px solid #343940; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+.fav-filter.on { color: #ffd198; border-color: #e8ad68; }
+.card-actions { display: flex; gap: 8px; margin-top: 12px; }
+.cmp-toggle, .fav-toggle { background: #17191d; color: #a3aab5; border: 1px solid #343940; border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.cmp-toggle.on { color: #5986fa; border-color: #5986fa; }
+.fav-toggle.on { color: #ffd198; border-color: #e8ad68; }
+.compare-tray { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(960px, calc(100% - 48px)); background: #131518; border: 1px solid #343940; border-radius: 12px; padding: 16px; z-index: 40; }
+.compare-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.compare-head strong { color: #fff; }
+.compare-head button { background: #1c2129; color: #a3aab5; border: 1px solid #475161; padding: 6px 12px; cursor: pointer; }
+.compare-scroll { overflow-x: auto; }
+.compare-table { border-collapse: collapse; width: 100%; font-size: 13px; color: #e8ebf0; }
+.compare-table th, .compare-table td { padding: 8px 12px; border-bottom: 1px solid #343940; text-align: left; white-space: nowrap; }
+.compare-table th { color: #a3aab5; font-weight: 400; }
 .browse-down {
   position: absolute;
   bottom: 48px;
@@ -761,7 +883,7 @@ onBeforeUnmount(() => {
   transform: none;
 }
 .card-description {
-  font-size: 14px;
+  font-size: 16px;
   color: var(--color-muted);
   margin-top: 18px;
 }
@@ -870,7 +992,7 @@ onBeforeUnmount(() => {
 .rules-intro > p,
 .rule-section > p {
   color: #a8b0bd;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.95;
   max-width: 600px;
 }
@@ -907,7 +1029,7 @@ onBeforeUnmount(() => {
   padding: 16px 0;
 }
 .weight-list dt {
-  font-size: 14px;
+  font-size: 16px;
   color: #d7dce4;
 }
 .weight-list dd {
@@ -917,7 +1039,7 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 .weight-list dd span {
-  font-size: 13px;
+  font-size: 15px;
   margin-left: 3px;
 }
 .rule-explanation {
@@ -925,14 +1047,14 @@ onBeforeUnmount(() => {
 }
 .rule-explanation h4,
 .band-group h4 {
-  font-size: 14px;
+  font-size: 16px;
   color: #e1e5ec;
   font-weight: 400;
   margin: 24px 0 8px;
 }
 .rule-explanation p,
 .band-group p {
-  font-size: 13px;
+  font-size: 15px;
   color: #9ca6b6;
   line-height: 1.9;
 }
@@ -949,7 +1071,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   padding: 18px 0;
   color: #c4ccda;
-  font-size: 13px;
+  font-size: 15px;
 }
 .score-bands summary::-webkit-details-marker {
   display: none;
@@ -972,13 +1094,13 @@ onBeforeUnmount(() => {
   width: 100%;
   border-collapse: collapse;
   margin-top: 16px;
-  font-size: 13px;
+  font-size: 15px;
 }
 .band-group th {
   text-align: left;
   color: #8792a3;
   font-weight: 400;
-  font-size: 12px;
+  font-size: 14px;
 }
 .band-group th:last-child,
 .band-group td:last-child {
@@ -1005,7 +1127,7 @@ onBeforeUnmount(() => {
   border-top: 1px solid #343940;
   margin-top: 44px;
   padding-top: 22px;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.9;
   color: #818d9f;
 }
@@ -1075,7 +1197,7 @@ onBeforeUnmount(() => {
     margin-top: 22px;
   }
   .segment-nav button {
-    font-size: 12px;
+    font-size: 14px;
   }
   .company-grid {
     grid-template-columns: 1fr;

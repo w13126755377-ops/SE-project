@@ -28,11 +28,11 @@ class InMemoryPlanRepository:
     def get_plan(self, plan_id: str) -> PlanDetail | None:
         return self._plans.get(plan_id)
 
-    def list_plans(self, shortboard_id: str | None = None, status: str | None = None,
+    def list_plans(self, segment: str | None = None, status: str | None = None,
                    keyword: str | None = None) -> list[PlanDetail]:
         items = list(self._plans.values())
-        if shortboard_id:
-            items = [p for p in items if p.shortboard_id == shortboard_id]
+        if segment:
+            items = [p for p in items if p.target_segment == segment]
         if status:
             items = [p for p in items if p.status == status]
         if keyword:
@@ -82,7 +82,7 @@ class InMemoryPlanRepository:
         lines = [
             f"# 招商方案 · {plan.enterprise_id}",
             "",
-            f"方案编号：{plan.plan_id}　|　补链任务：{plan.shortboard_id}　|　状态：{plan.status.value}",
+            f"方案编号：{plan.plan_id}　|　目标环节：{plan.target_segment}　|　状态：{plan.status.value}",
             f"|　生成方式：{plan.generator.value}",
             "", "## 一、推介要点",
             *[f"- {h}" for h in p.highlights],

@@ -18,11 +18,19 @@ def score_one(enterprise_id, target_segment, as_of=None):
     return evaluate(dict(row), target_segment, as_of) if row else None
 
 
-def rank_enterprises(target_segment, keyword=None, page=1, page_size=20, as_of=None):
+def rank_enterprises(target_segment, keyword=None, employee_scale=None, region=None,
+                     page=1, page_size=20, as_of=None):
     valid_segment(target_segment)
     # Rank the entire filtered set before pagination. Never rank a B1 page only.
     with closing(connect()) as conn:
-        rows = conn.execute('SELECT * FROM enterprise WHERE chain_segment = ?', (target_segment,)).fetchall()
+        where, params = ["chain_segment = ?"], [target_segment]
+        if employee_scale:
+            where.append("employee_scale = ?")
+            params.append(employee_scale)
+        if region:
+            where.append("region = ?")
+            params.append(region)
+        rows = conn.execute('SELECT * FROM enterprise WHERE ' + " AND ".join(where), params).fetchall()
     items = [evaluate(dict(row), target_segment, as_of) for row in rows
              if not keyword or keyword.casefold() in (row['name'] + row['industry_name']).casefold()]
     items.sort(key=lambda item: (-item['total_score'], -item['coverage'], item['enterprise_id']))

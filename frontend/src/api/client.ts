@@ -14,7 +14,7 @@ export async function request<T>(path:string,options:RequestInit={}):Promise<T>{
  }finally{clearTimeout(timer)}
 }
 export interface ImportStatus{enterprise_count:number;policy_count:number;segment_count:number;with_source_ratio:number;missing_dims:Record<string,number>}
-export interface Enterprise{id:number;name:string;industry_name:string;chain_segment:string;region:string;match_reasons:string[]}
+export interface Enterprise{id:number;name:string;industry_name:string;chain_segment:string;region:string;match_reasons:string[];employee_scale?:string|null;revenue_scale?:string|null;tech_qualifications?:string|null}
 export interface EnterprisePage{total:number;page:number;page_size:number;items:Enterprise[]}
 export function getImportStatus(signal?:AbortSignal){return request<ImportStatus>('/data/import/status',{signal})}
 export function getEnterprises(params:Record<string,string|number>={},signal?:AbortSignal){const query=new URLSearchParams(Object.entries(params).filter(([,v])=>v!=='').map(([k,v])=>[k,String(v)]));return request<EnterprisePage>(`/enterprises?${query}`,{signal})}

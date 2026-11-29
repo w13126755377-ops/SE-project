@@ -1,12 +1,11 @@
 import { request, type Enterprise } from './client'
 import type { Profile, Score } from './scoring'
 
-export interface Task {
-  shortboard_id: string; link_node: string; gap_type: string; gap_desc: string
-  basis_source: string; candidate_count: number; plan_done_count: number
+export interface Segment {
+  segment: string; definition: string | null; candidate_count: number; plan_done_count: number
 }
 export interface Plan {
-  plan_id: string; enterprise_id: number; shortboard_id: string
+  plan_id: string; enterprise_id: number; target_segment: string
   status: string; generator: string; created_at: string; template_id: string
   context_ref: { enterprise_name?: string; target_segment?: string }
   review: { reviewer?: string; reviewed_at?: string; comment?: string }
@@ -16,8 +15,13 @@ export interface Plan {
     action_steps: { stage: string; actions: string[]; owner_suggest: string; timeline: string }[]
   }
 }
-export const getTasks = (signal?: AbortSignal) => request<Task[]>('/planning/shortboards', { signal })
-export const getCandidates = (id: string, signal?: AbortSignal) => request<{ items: Enterprise[] }>('/planning/candidates?shortboard_id=' + encodeURIComponent(id), { signal })
+export interface Policy {
+  id: number; title: string; region: string; industry: string; policy_type: string
+  issuer: string; publish_date: string; eligibility: string; content: string; source_url: string
+}
+export const getSegments = (signal?: AbortSignal) => request<Segment[]>('/planning/segments', { signal })
+export const getPolicies = (signal?: AbortSignal) => request<{ total: number; items: Policy[] }>('/policies', { signal })
+export const getCandidates = (segment: string, signal?: AbortSignal) => request<{ items: Enterprise[] }>('/planning/candidates?segment=' + encodeURIComponent(segment), { signal })
 export const getPlans = (signal?: AbortSignal) => request<{ items: Plan[] }>('/plans', { signal })
 export const getCandidateDetail = async (id: number, segment: string, signal?: AbortSignal) => {
   const [profile, score] = await Promise.all([
@@ -26,9 +30,9 @@ export const getCandidateDetail = async (id: number, segment: string, signal?: A
   ])
   return { profile, score }
 }
-export const generatePlan = (id: number, task: string) => request<Plan>('/plans/generate', {
+export const generatePlan = (id: number, segment: string) => request<Plan>('/plans/generate', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ enterprise_id: id, shortboard_id: task, mode: 'template' }),
+  body: JSON.stringify({ enterprise_id: id, target_segment: segment, mode: 'template' }),
 })
 export const reviewPlan = (id: string, action: string, comment: string) => request<Plan>(`/plans/${encodeURIComponent(id)}/status`, {
   method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, comment }),

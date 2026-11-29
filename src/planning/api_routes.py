@@ -40,21 +40,21 @@ def _upstream_error(exc: ValueError) -> HTTPException:
 
 # ---------- 上游只读（透传 / 聚合数据岗接口） ----------
 
-@router.get("/planning/shortboards")
-def list_shortboards(repo=Depends(get_upstream)):
+@router.get("/planning/segments")
+def list_segments(repo=Depends(get_upstream)):
     try:
-        items = repo.list_shortboards()
+        items = repo.list_segments()
         for item in items:
-            item.plan_done_count = sum(p.status == "finalized" for p in _plan_repo.list_plans(item.shortboard_id))
+            item.plan_done_count = sum(p.status == "finalized" for p in _plan_repo.list_plans(item.segment))
         return {"code": 0, "message": "ok", "data": [s.model_dump() for s in items]}
     except ValueError as exc:
         raise _upstream_error(exc)
 
 
 @router.get("/planning/candidates")
-def list_candidates(shortboard_id: str | None = None, repo=Depends(get_upstream)):
+def list_candidates(segment: str | None = None, repo=Depends(get_upstream)):
     try:
-        items = repo.list_candidates(shortboard_id)
+        items = repo.list_candidates(segment)
         return {"code": 0, "message": "ok", "data": {"total": len(items),
                 "items": [e.model_dump() for e in items]}}
     except ValueError as exc:
@@ -74,7 +74,7 @@ def create_plan(req: GenerateRequest,
         detail = generate_plan(
             plan_id=repo.next_plan_id(),
             enterprise_id=req.enterprise_id,
-            shortboard_id=req.shortboard_id,
+            target_segment=req.target_segment,
             repo=upstream,
             llm=llm,
             template_id=req.template_id,
@@ -88,9 +88,9 @@ def create_plan(req: GenerateRequest,
 
 
 @router.get("/plans")
-def list_plans(shortboard_id: str | None = None, status: str | None = None,
+def list_plans(segment: str | None = None, status: str | None = None,
                repo=Depends(get_plan_repo)):
-    items = repo.list_plans(shortboard_id, status)
+    items = repo.list_plans(segment, status)
     return {"code": 0, "message": "ok", "data": {"total": len(items),
             "items": [p.model_dump() for p in items]}}
 

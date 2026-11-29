@@ -90,14 +90,10 @@ class ScoreResult(BaseModel):
     scored_at: Optional[str] = None
 
 
-class ShortboardItem(BaseModel):
-    """D1 补链任务。接口未交付前可由 C1 环节覆盖统计临时派生，待 D1 确认短板判定口径。"""
-    shortboard_id: str
-    link_node: str
-    gap_type: Optional[str] = None
-    priority: Optional[str] = None
-    gap_desc: Optional[str] = None
-    basis_source: Optional[str] = None
+class SegmentOption(BaseModel):
+    """目标环节（D5 方案生成的目标环节，独立于 D1 短板诊断）。"""
+    segment: str
+    definition: Optional[str] = None
     candidate_count: int = 0
     plan_done_count: int = 0
 
@@ -144,7 +140,7 @@ class PlanVersion(BaseModel):
 class PlanDetail(BaseModel):
     plan_id: str
     enterprise_id: int
-    shortboard_id: str
+    target_segment: str
     status: PlanStatus
     current_version_no: int
     generator: Generator
@@ -163,7 +159,7 @@ class PlanDetail(BaseModel):
 
 class GenerateRequest(BaseModel):
     enterprise_id: int
-    shortboard_id: str
+    target_segment: str
     template_id: str = "TPL-ONE-COMPANY-v1"
     mode: Literal['auto', 'template'] = "auto"
     policy_limit: int = Field(default=5, ge=1, le=20)
