@@ -1,0 +1,31 @@
+<repo>\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+test_missing_key_never_calls_provider (test_ai_comparison.AiComparisonTests.test_missing_key_never_calls_provider) ... ok
+test_rejects_invalid_selection_and_unknown_citation (test_ai_comparison.AiComparisonTests.test_rejects_invalid_selection_and_unknown_citation) ... ok
+test_uses_only_selected_companies_and_returns_original_evidence (test_ai_comparison.AiComparisonTests.test_uses_only_selected_companies_and_returns_original_evidence) ... ok
+test_wraps_provider_timeout (test_ai_comparison.AiComparisonTests.test_wraps_provider_timeout) ... ok
+test_hangzhou_diagnosis_and_details_use_same_region_scope (test_leadership.LeadershipDiagnosisTest.test_hangzhou_diagnosis_and_details_use_same_region_scope) ... ok
+test_missing_dictionary_segment_and_empty_region (test_leadership.LeadershipDiagnosisTest.test_missing_dictionary_segment_and_empty_region) ... ok
+test_ratio_equal_to_threshold_is_covered (test_leadership.LeadershipDiagnosisTest.test_ratio_equal_to_threshold_is_covered) ... ok
+test_repository_sample_shortages_and_evidence (test_leadership.LeadershipDiagnosisTest.test_repository_sample_shortages_and_evidence) ... ok
+test_no_duplicate_routes_or_fake_model_mode (test_planning_integration.PlanningIntegrationTests.test_no_duplicate_routes_or_fake_model_mode) ... ok
+test_review_and_export (test_planning_integration.PlanningIntegrationTests.test_review_and_export) ... ok
+test_segment_catalog_and_plan_uses_shared_score_and_policies (test_planning_integration.PlanningIntegrationTests.test_segment_catalog_and_plan_uses_shared_score_and_policies) ... ok
+test_unknown_segment_and_missing_plan_are_rejected (test_planning_integration.PlanningIntegrationTests.test_unknown_segment_and_missing_plan_are_rejected) ... ok
+test_future_invalid_and_undated_events (test_scoring.ScoringTests.test_future_invalid_and_undated_events) ... ok
+test_interval_lower_bound_and_unrecognized (test_scoring.ScoringTests.test_interval_lower_bound_and_unrecognized) ... ok
+test_mismatch_and_unknown_qualification (test_scoring.ScoringTests.test_mismatch_and_unknown_qualification) ... ok
+test_missing_is_not_a_zero_dimension_or_reweighted (test_scoring.ScoringTests.test_missing_is_not_a_zero_dimension_or_reweighted) ... ok
+test_no_qualification_stacking (test_scoring.ScoringTests.test_no_qualification_stacking) ... ok
+test_service_ranks_before_pagination (test_scoring.ScoringTests.test_service_ranks_before_pagination) ... ok
+test_weighted_result_and_explanation (test_scoring.ScoringTests.test_weighted_result_and_explanation) ... ok
+test_weights_validation_and_reproducibility (test_scoring.ScoringTests.test_weights_validation_and_reproducibility) ... ok
+test_enterprise_profile_contains_six_dimensions_and_missing_record (test_system_data.SystemDataTests.test_enterprise_profile_contains_six_dimensions_and_missing_record) ... ok
+test_enterprise_query_intersection_pagination_and_invalid_bounds (test_system_data.SystemDataTests.test_enterprise_query_intersection_pagination_and_invalid_bounds) ... ok
+test_import_dry_run_and_validation_leave_sample_unchanged (test_system_data.SystemDataTests.test_import_dry_run_and_validation_leave_sample_unchanged) ... ok
+test_import_lock_rejects_second_request (test_system_data.SystemDataTests.test_import_lock_rejects_second_request) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 0.622s
+
+OK

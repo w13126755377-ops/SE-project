@@ -1,0 +1,24 @@
+
+LocalAddress LocalPort
+------------ ---------
+127.0.0.1         8100
+
+
+test_loopback_without_login_and_ai_without_key (test_http.SystemHttpTests.test_loopback_without_login_and_ai_without_key) ... ok
+test_single_user_http_p95_for_diagnosis_and_enterprise_list (test_http.SystemHttpTests.test_single_user_http_p95_for_diagnosis_and_enterprise_list) ... ok
+test_three_concurrent_clients_get_their_own_generated_plans (test_http.SystemHttpTests.test_three_concurrent_clients_get_their_own_generated_plans) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.562s
+
+OK
+
+Unauthenticated loopback reads available; sample source fields 50/50; AI HTTP 503
+
+/leadership/shortages: P95=40.41 ms, limit=500 ms, n=20
+samples_ms=38.79,17.71,34.10,28.11,26.00,29.24,28.76,30.69,42.60,28.90,32.98,16.74,26.79,28.87,39.44,27.14,27.24,40.41,30.65,28.61
+
+/enterprises: P95=43.61 ms, limit=800 ms, n=20
+samples_ms=25.40,27.59,39.94,31.98,28.92,29.08,28.46,17.56,37.94,28.85,43.61,46.15,29.70,17.39,35.15,33.22,32.38,28.64,40.88,16.93
+
+Concurrent input IDs=[9, 9, 40]; output plan IDs=['PL-2026-0002', 'PL-2026-0001', 'PL-2026-0003']

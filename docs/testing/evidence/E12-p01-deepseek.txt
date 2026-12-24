@@ -1,0 +1,9 @@
+P01; date 2026-12-24; product a95f376; isolated SQLite; configured DeepSeek; sample data only.
+Question: 这两家企业分别在哪一年成立？请给出两个具体年份，并为每个年份附上依据。
+Answer: 联芸科技(杭州)股份有限公司成立于 2014 年 [E1]；芯迈半导体技术(杭州)股份有限公司成立于 2019 年 [E11]。
+Evidence: [('E1', '联芸科技(杭州)股份有限公司', '成立年份', '2014'), ('E11', '芯迈半导体技术(杭州)股份有限公司', '成立年份', '2019')]
+P01-A PASS: both years, selected scope, references and source URLs checked.
+Question: 只比较这两家的已收录投资事件。请各自说明是资料未收录还是有记录，分别引用依据。
+Answer: 芯迈半导体技术(杭州)股份有限公司：已收录投资事件资料库未收录 [E9]。联芸科技(杭州)股份有限公司：有记录，2025-09 在上海设立子公司云帆芯创科技有限公司，作为区域研发中心 [E19]。
+Evidence: [('E9', '芯迈半导体技术(杭州)股份有限公司', '已收录投资事件', '资料库未收录'), ('E19', '联芸科技(杭州)股份有限公司', '已收录投资事件', '时间：2025-09；事件：在上海设立子公司云帆芯创科技有限公司，作为区域研发中心')]
+P01-B PASS: the unrecorded case is kept distinct from a populated record.

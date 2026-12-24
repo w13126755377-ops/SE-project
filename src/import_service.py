@@ -35,9 +35,11 @@ def _to_db_value(value):
 
 def import_enterprises(records, dry_run=False):
     total = len(records)
-    created = updated = skipped = 0
+    created = skipped = 0
     errors = []
     missing = Counter()
+    preview_codes = set()
+    preview_names = set()
 
     conn = connect()
     try:
@@ -69,24 +71,22 @@ def import_enterprises(records, dry_run=False):
                     (rec.name, rec.region),
                 ).fetchone()
 
-            values = [_to_db_value(getattr(rec, f, None)) for f in ENTERPRISE_FIELDS]
+            name_key = (rec.name, rec.region)
+            if row or rec.credit_code in preview_codes or name_key in preview_names:
+                skipped += 1
+                continue
 
-            if row:
-                updated += 1
-                if not dry_run:
-                    assigns = ", ".join(f"{f} = ?" for f in ENTERPRISE_FIELDS)
-                    conn.execute(
-                        f"UPDATE enterprise SET {assigns}, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                        values + [row["id"]],
-                    )
-            else:
-                created += 1
-                if not dry_run:
-                    cols = ", ".join(ENTERPRISE_FIELDS)
-                    marks = ", ".join("?" for _ in ENTERPRISE_FIELDS)
-                    conn.execute(
-                        f"INSERT INTO enterprise ({cols}) VALUES ({marks})", values
-                    )
+            created += 1
+            if dry_run:
+                if rec.credit_code:
+                    preview_codes.add(rec.credit_code)
+                preview_names.add(name_key)
+                continue
+
+            values = [_to_db_value(getattr(rec, f, None)) for f in ENTERPRISE_FIELDS]
+            cols = ", ".join(ENTERPRISE_FIELDS)
+            marks = ", ".join("?" for _ in ENTERPRISE_FIELDS)
+            conn.execute(f"INSERT INTO enterprise ({cols}) VALUES ({marks})", values)
 
         if not dry_run:
             conn.commit()
@@ -96,7 +96,7 @@ def import_enterprises(records, dry_run=False):
     return {
         "total": total,
         "created": created,
-        "updated": updated,
+        "updated": 0,
         "skipped": skipped,
         "errors": errors,
         "missing_fields": dict(missing),
