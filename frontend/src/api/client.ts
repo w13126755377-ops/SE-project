@@ -1,8 +1,8 @@
 export class ApiError extends Error{constructor(message:string,public code:number){super(message);this.name='ApiError'}}
 export interface Envelope<T>{code:number;message?:string;data:T}
 /** Handles the existing backend's HTTP-200/business-error response convention. */
-export async function request<T>(path:string,options:RequestInit={}):Promise<T>{
- const timeout=new AbortController(),timer=setTimeout(()=>timeout.abort(),10000)
+export async function request<T>(path:string,options:RequestInit={},timeoutMs=10000):Promise<T>{
+ const timeout=new AbortController(),timer=setTimeout(()=>timeout.abort(),timeoutMs)
  const signal=options.signal?AbortSignal.any([options.signal,timeout.signal]):timeout.signal
  try{
   const response=await fetch(`/api/v1${path}`,{...options,signal,headers:{Accept:'application/json',...options.headers}})

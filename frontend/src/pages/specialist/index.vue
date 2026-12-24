@@ -13,6 +13,7 @@ import {
 } from '../../api/scoring'
 import UiIcon from '../../components/UiIcon.vue'
 import FlipText from '../../components/FlipText.vue'
+import AiComparison from './AiComparison.vue'
 import SpecialistDetail from './SpecialistDetail.vue'
 import { useEnterpriseSelection } from './useEnterpriseSelection'
 import {
@@ -433,6 +434,7 @@ onBeforeUnmount(() => {
             </tbody>
           </table>
         </div>
+        <AiComparison v-if="compareItems.length >= 2" :enterprises="compareItems" />
       </div>
     </div>
     <SpecialistDetail
@@ -825,7 +827,7 @@ onBeforeUnmount(() => {
 .cmp-toggle, .fav-toggle { background: var(--color-control); color: var(--color-muted); border: 1px solid var(--color-icon); border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
 .cmp-toggle.on { color: var(--color-blue); border-color: var(--color-blue); }
 .fav-toggle.on { color: var(--color-warning); border-color: var(--color-warning-border); }
-.compare-tray { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(960px, calc(100% - 48px)); background: var(--color-surface); border: 1px solid var(--color-icon); border-radius: 12px; padding: 16px; z-index: 40; }
+.compare-tray { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(960px, calc(100% - 48px)); max-height: calc(100dvh - 100px); overflow-y: auto; background: var(--color-surface); border: 1px solid var(--color-icon); border-radius: 12px; padding: 16px; z-index: 40; }
 .compare-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .compare-head strong { color: var(--color-text); }
 .compare-head button { background: var(--color-control); color: var(--color-muted); border: 1px solid var(--color-border); padding: 6px 12px; cursor: pointer; }

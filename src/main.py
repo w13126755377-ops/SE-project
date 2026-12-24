@@ -4,6 +4,7 @@ from datetime import date
 
 from fastapi import FastAPI, Query
 
+from src.ai_comparison import router as ai_comparison_router
 from src.bootstrap import ensure_database
 from src.import_service import import_enterprises, import_policies, import_status
 from src.leadership_service import diagnose_shortages
@@ -15,6 +16,7 @@ from src.planning.api_routes import router as planning_router
 
 app = FastAPI(title="链式智能招商推荐系统 数据服务")
 app.include_router(planning_router)
+app.include_router(ai_comparison_router)
 
 _import_lock = threading.Lock()
 

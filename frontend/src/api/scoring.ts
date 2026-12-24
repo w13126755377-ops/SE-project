@@ -80,3 +80,27 @@ export const getProfile = (id: number, signal: AbortSignal) =>
   request<Profile>(`/enterprises/${id}/profile`, { signal })
 export const getRules = (signal: AbortSignal) =>
   request<Rules>('/scoring/rules', { signal })
+
+export interface ComparisonAnswer {
+  answer: string
+  evidence: {
+    id: string
+    enterprise_name: string
+    label: string
+    value: string
+    source_url: string | null
+  }[]
+}
+
+export function askEnterpriseComparison(
+  enterprises: Pick<Score, 'enterprise_id' | 'target_segment'>[],
+  question: string,
+  signal: AbortSignal,
+) {
+  return request<ComparisonAnswer>('/enterprises/ai-comparison', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enterprises, question }),
+    signal,
+  }, 35_000)
+}
