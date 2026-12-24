@@ -2,7 +2,6 @@
 import { computed, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import {
   searchScores,
   getProfile,
@@ -15,13 +14,13 @@ import {
 import UiIcon from '../../components/UiIcon.vue'
 import FlipText from '../../components/FlipText.vue'
 import SpecialistDetail from './SpecialistDetail.vue'
+import { useEnterpriseSelection } from './useEnterpriseSelection'
 import {
   enterpriseLogos,
   darkLogoBackgrounds,
   transparentLogoBackgrounds,
   smallLogoMarks,
 } from '../../data/enterpriseLogos'
-gsap.registerPlugin(ScrollTrigger)
 const route = useRoute()
 const root = ref<HTMLElement>(),
   results = ref<HTMLElement>(),
@@ -64,9 +63,8 @@ function shortName(name: string) {
 }
 const sortBy = ref<'score_desc' | 'score_asc' | 'coverage_desc'>('score_desc')
 const onlyFav = ref(false)
-const compareIds = ref<number[]>([])
-const favorites = ref<Set<number>>(new Set())
-const compareItems = computed(() => compareIds.value.map(id => items.value.find(i => i.enterprise_id === id)).filter((x): x is Score => !!x))
+const { favorites, compareItems, compareIds, compareNotice, favoriteNotice,
+  toggleCompare, removeCompare, clearCompare, toggleFavorite } = useEnterpriseSelection()
 const compareDimensions = computed(() => compareItems.value[0]?.dimensions ?? [])
 const sortedItems = computed(() => {
   const list = onlyFav.value ? items.value.filter(i => favorites.value.has(i.enterprise_id)) : items.value.slice()
@@ -75,19 +73,25 @@ const sortedItems = computed(() => {
   else list.sort((a, b) => b.total_score - a.total_score || b.coverage - a.coverage)
   return list
 })
-function toggleCompare(id: number) {
-  const i = compareIds.value.indexOf(id)
-  if (i >= 0) compareIds.value.splice(i, 1)
-  else if (compareIds.value.length < 3) compareIds.value.push(id)
+function selectSegment(value: string) {
+  if (segment.value === value) return
+  segment.value = value
+  void search()
 }
-function toggleFavorite(id: number) {
-  const next = new Set(favorites.value)
-  next.has(id) ? next.delete(id) : next.add(id)
-  favorites.value = next
+function scoreText(item: Score) {
+  return item.score_kind === 'complete'
+    ? item.total_score.toFixed(1)
+    : `${item.total_score.toFixed(1)}–${item.score_upper_bound.toFixed(1)}`
 }
 function scoreOf(c: Score, key: string) {
   const d = c.dimensions.find(x => x.key === key)
   return d?.score == null ? '—' : d.score.toFixed(1)
+}
+function missingDimensionLabels(score: Score) {
+  if (!score.missing_dimensions.length) return '无'
+  return score.missing_dimensions
+    .map(key => score.dimensions.find(dimension => dimension.key === key)?.label || '未知维度')
+    .join('、')
 }
 async function search(scroll = true) {
   searchAbort?.abort()
@@ -195,7 +199,6 @@ async function closeDetail() {
   await nextTick()
   window.scrollTo({ top: savedScroll })
   selectedButton?.focus({ preventScroll: true })
-  ScrollTrigger.refresh()
 }
 async function showRules() {
   rulesDialog.value?.showModal()
@@ -231,16 +234,6 @@ onMounted(async () => {
       { y: 20, opacity: 0 },
       { y: 0, opacity: 1, duration: 1, ease: 'expo.out' },
     )
-    gsap.to(root.value!, {
-      backgroundColor: '#000',
-      ease: 'none',
-      scrollTrigger: {
-        trigger: '.search-stage',
-        start: '40% top',
-        end: '65% top',
-        scrub: true,
-      },
-    })
   }, root.value)
   window.addEventListener('keydown', shortcut)
   search(false)
@@ -259,7 +252,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="specialist-page" :class="{ 'detail-open': selected }">
+  <div ref="root" class="specialist-page">
     <div v-show="!selected">
       <section class="search-stage" aria-label="检索企业">
         <div class="search-composition">
@@ -292,7 +285,12 @@ onBeforeUnmount(() => {
                 v-model="keyword"
                 placeholder="搜索企业"
                 aria-label="搜索企业名称或行业"
-              /><kbd>/</kbd>
+                aria-keyshortcuts="/"
+              />
+              <span class="search-shortcut" aria-hidden="true">
+                <kbd>/</kbd>
+                <span class="shortcut-tooltip">按 / 聚焦搜索框</span>
+              </span>
             </div>
             <button
               class="search-submit"
@@ -316,29 +314,22 @@ onBeforeUnmount(() => {
               :key="option"
               type="button"
               :aria-pressed="segment === option"
-              @click="segment = option"
+              @click="selectSegment(option)"
             >
               {{ option || '全部环节' }}
             </button>
           </nav>
           <div class="filter-row">
-            <select v-model="employeeScale" class="filter-select" aria-label="按规模筛选" @change="search(false)">
+            <select v-model="employeeScale" class="filter-select" aria-label="按规模筛选" @change="search()">
               <option value="">全部规模</option>
               <option v-for="s in scaleOptions" :key="s" :value="s">{{ s }}</option>
             </select>
-            <select v-model="regionFilter" class="filter-select" aria-label="按地域筛选" @change="search(false)">
+            <select v-model="regionFilter" class="filter-select" aria-label="按地域筛选" @change="search()">
               <option value="">全部地域</option>
               <option v-for="r in regionOptions" :key="r" :value="r">{{ r }}</option>
             </select>
           </div>
         </div>
-        <button
-          class="browse-down"
-          aria-label="浏览企业结果"
-          @click="results?.scrollIntoView({ behavior: 'smooth' })"
-        >
-          ↓
-        </button>
       </section>
       <section
         ref="results"
@@ -346,19 +337,24 @@ onBeforeUnmount(() => {
         aria-label="企业检索结果"
         :aria-busy="loading"
       >
-        <div v-if="!loading && !error && items.length" class="results-toolbar">
+        <div v-if="!loading && !error && (items.length || onlyFav)" class="results-toolbar">
           <select v-model="sortBy" class="toolbar-select" aria-label="排序方式">
             <option value="score_desc">总分 从高到低</option>
             <option value="score_asc">总分 从低到高</option>
             <option value="coverage_desc">覆盖度 从高到低</option>
           </select>
-          <button class="fav-filter" :class="{ on: onlyFav }" @click="onlyFav = !onlyFav">☆ 只看收藏（{{ favorites.size }}）</button>
+          <button class="fav-filter" :class="{ on: onlyFav }" :aria-pressed="onlyFav" @click="onlyFav = !onlyFav">☆ 只看收藏（{{ favorites.size }}）</button>
         </div>
+        <p v-if="favoriteNotice" class="selection-notice" role="status">{{ favoriteNotice }}</p>
         <p v-if="loading" class="result-message" role="status">正在检索企业…</p>
         <div v-else-if="error" class="result-message" role="alert">
           <p>{{ error }}</p>
           <button @click="search(false)">重新检索 →</button>
           <p class="muted">请确认数据服务已启动。</p>
+        </div>
+        <div v-else-if="searched && onlyFav && !sortedItems.length" class="result-message" role="status">
+          <p>{{ favorites.size ? '当前条件下暂无收藏企业。' : '还没有收藏企业，点击企业卡片上的“收藏”即可添加。' }}</p>
+          <button class="fav-filter" @click="onlyFav = false">取消收藏筛选</button>
         </div>
         <p v-else-if="searched && !items.length" class="result-message">
           没有找到匹配企业，请返回上方调整关键词或环节。
@@ -385,9 +381,13 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <p class="card-description">{{ item.target_segment }}</p>
+            <dl class="card-facts">
+              <div><dt>地区</dt><dd>{{ item.region || '资料待补充' }}</dd></div>
+              <div><dt>员工规模</dt><dd>{{ item.employee_scale || '资料待补充' }}</dd></div>
+            </dl>
             <div class="card-actions">
-              <button class="cmp-toggle" :class="{ on: compareIds.includes(item.enterprise_id) }" @click.stop="toggleCompare(item.enterprise_id)">{{ compareIds.includes(item.enterprise_id) ? '✓ 对比中' : '+ 对比' }}</button>
-              <button class="fav-toggle" :class="{ on: favorites.has(item.enterprise_id) }" @click.stop="toggleFavorite(item.enterprise_id)">{{ favorites.has(item.enterprise_id) ? '★ 已收藏' : '☆ 收藏' }}</button>
+              <button class="cmp-toggle" :class="{ on: compareIds.includes(item.enterprise_id) }" :aria-pressed="compareIds.includes(item.enterprise_id)" @click.stop="toggleCompare(item)">{{ compareIds.includes(item.enterprise_id) ? '✓ 对比中' : '+ 对比' }}</button>
+              <button class="fav-toggle" :class="{ on: favorites.has(item.enterprise_id) }" :aria-pressed="favorites.has(item.enterprise_id)" @click.stop="toggleFavorite(item.enterprise_id)">{{ favorites.has(item.enterprise_id) ? '★ 已收藏' : '☆ 收藏' }}</button>
             </div>
             <div class="brand-panel">
               <img
@@ -403,27 +403,33 @@ onBeforeUnmount(() => {
               /><span v-else class="brand-fallback">{{
                 shortName(item.name)
               }}</span>
-              <div class="score-corner">
-                <strong>{{ item.total_score.toFixed(1) }}</strong
-                ><span v-if="item.score_kind !== 'complete'">资料待补充</span>
-              </div>
+            </div>
+            <div class="score-corner">
+              <span class="score-label">考察评分</span>
+              <strong>{{ scoreText(item) }}<small>分</small></strong>
+              <p class="score-meta"><span>评分覆盖度 {{ Math.round(item.coverage * 100) }}%</span><span v-if="item.score_kind !== 'complete'">资料待补充</span></p>
             </div>
           </article>
         </div>
       </section>
-      <div v-if="compareIds.length >= 2" class="compare-tray">
+      <div v-if="compareItems.length" class="compare-tray" aria-label="企业对比">
         <div class="compare-head">
           <strong>企业对比（{{ compareIds.length }}/3）</strong>
-          <button @click="compareIds = []">清空</button>
+          <button @click="clearCompare">清空</button>
         </div>
-        <div class="compare-scroll">
+        <div class="compare-selected">
+          <button v-for="c in compareItems" :key="c.enterprise_id" class="cmp-toggle on" :aria-label="`移除${c.name}的对比`" @click="removeCompare(c.enterprise_id)">{{ shortName(c.name) }} ×</button>
+        </div>
+        <p v-if="compareNotice" class="selection-notice" role="status">{{ compareNotice }}</p>
+        <p v-if="compareItems.length === 1" class="selection-notice">再选择一家企业即可对比。</p>
+        <div v-else class="compare-scroll">
           <table class="compare-table">
             <thead><tr><th>维度</th><th v-for="c in compareItems" :key="c.enterprise_id">{{ shortName(c.name) }}</th></tr></thead>
             <tbody>
               <tr><td>总分</td><td v-for="c in compareItems" :key="c.enterprise_id">{{ c.total_score.toFixed(1) }}</td></tr>
               <tr v-for="d in compareDimensions" :key="d.key"><td>{{ d.label }}（{{ Math.round(d.weight * 100) }}%）</td><td v-for="c in compareItems" :key="c.enterprise_id">{{ scoreOf(c, d.key) }}</td></tr>
               <tr><td>覆盖度</td><td v-for="c in compareItems" :key="c.enterprise_id">{{ Math.round(c.coverage * 100) }}%</td></tr>
-              <tr><td>缺失维度</td><td v-for="c in compareItems" :key="c.enterprise_id">{{ c.missing_dimensions.length ? c.missing_dimensions.join('、') : '无' }}</td></tr>
+              <tr><td>缺失维度</td><td v-for="c in compareItems" :key="c.enterprise_id">{{ missingDimensionLabels(c) }}</td></tr>
             </tbody>
           </table>
         </div>
@@ -628,36 +634,30 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .specialist-page {
-  background: #fafbfc;
-}
-.specialist-page.detail-open {
-  background: #000 !important;
+  background: var(--color-page);
+  color: var(--color-text);
 }
 .search-stage {
-  height: 100svh;
-  min-height: 540px;
-  background: transparent;
+  padding-top: 104px;
   position: relative;
   display: grid;
   place-items: center;
-  color: #15171a;
 }
 .search-composition {
   width: min(900px, calc(100% - 64px));
 }
 .page-intro {
   text-align: center;
-  margin-bottom: 30px;
+  margin-bottom: 24px;
 }
 .page-intro h1 {
   font-size: clamp(28px, 3.2vw, 40px);
   letter-spacing: -0.02em;
-  color: #15171a;
   font-weight: 600;
 }
 .page-intro p {
   margin-top: 8px;
-  color: #7c828d;
+  color: var(--color-muted);
   font-size: 15px;
 }
 .search-form {
@@ -671,16 +671,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 18px;
-  background: white;
+  background: var(--color-surface);
   border-radius: 12px;
   padding: 0 22px;
-  height: 66px;
-  border: 1px solid #eef0f4;
-  box-shadow: 0 6px 30px #253a5510;
+  height: 56px;
+  border: 1px solid var(--color-icon);
 }
 .input-wrap > svg {
   width: 24px;
-  color: #9ba0a8;
+  color: var(--color-muted);
   flex: none;
 }
 .input-wrap input {
@@ -689,22 +688,50 @@ onBeforeUnmount(() => {
   background: none;
   border: 0;
   outline: 0;
-  color: #17191d;
+  color: var(--color-text);
   font-size: 19px;
 }
 .input-wrap:has(input:focus-visible) {
-  box-shadow:
-    0 6px 30px #253a5510,
-    0 0 0 1px #cbd2dd;
+  border-color: var(--color-blue);
+  box-shadow: 0 0 0 1px var(--color-blue);
 }
 .input-wrap input::placeholder {
-  color: #9b9fa8;
+  color: var(--color-muted);
 }
-.input-wrap kbd {
-  background: #f0f1f5;
-  color: #747b88;
+.search-shortcut {
+  position: relative;
+  flex: none;
+}
+.search-shortcut kbd {
+  display: block;
+  background: var(--color-icon);
+  color: var(--color-muted);
   border-radius: 5px;
   padding: 5px 12px;
+}
+.shortcut-tooltip {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 0;
+  bottom: calc(100% + 8px);
+  visibility: hidden;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--color-scrim) 45%, transparent);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shortcut-tooltip::before {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 9px;
+}
+.search-shortcut:hover .shortcut-tooltip {
+  visibility: visible;
 }
 .search-submit,
 .rules-button {
@@ -741,13 +768,13 @@ onBeforeUnmount(() => {
   justify-content: center;
   flex-wrap: wrap;
   gap: 10px 28px;
-  margin: 30px auto 0;
+  margin: 20px auto 0;
 }
 .segment-nav button {
   position: relative;
   padding: 10px 0;
   background: none;
-  color: #828994;
+  color: var(--color-muted);
   font-size: 15px;
   line-height: 1.5;
   white-space: nowrap;
@@ -771,53 +798,47 @@ onBeforeUnmount(() => {
   transform: translateX(-50%) scaleX(1);
 }
 .segment-nav button:hover {
-  color: #4f73c5;
+  color: var(--color-text);
 }
 .filter-row {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 16px;
 }
 .filter-select {
-  background: white;
-  border: 1px solid #eef0f4;
+  color-scheme: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-icon);
   border-radius: 8px;
   padding: 8px 14px;
-  color: #454b55;
+  color: var(--color-text);
   font-size: 14px;
   cursor: pointer;
 }
-.results-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 40px; }
-.toolbar-select { background: #17191d; color: #e8ebf0; border: 1px solid #343940; border-radius: 8px; padding: 8px 14px; }
-.fav-filter { background: #17191d; color: #a3aab5; border: 1px solid #343940; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
-.fav-filter.on { color: #ffd198; border-color: #e8ad68; }
+.results-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.toolbar-select { background: var(--color-control); color: var(--color-strong); border: 1px solid var(--color-icon); border-radius: 8px; padding: 8px 14px; }
+.fav-filter { background: var(--color-control); color: var(--color-muted); border: 1px solid var(--color-icon); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+.fav-filter.on { color: var(--color-warning); border-color: var(--color-warning-border); }
 .card-actions { display: flex; gap: 8px; margin-top: 12px; }
-.cmp-toggle, .fav-toggle { background: #17191d; color: #a3aab5; border: 1px solid #343940; border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
-.cmp-toggle.on { color: #5986fa; border-color: #5986fa; }
-.fav-toggle.on { color: #ffd198; border-color: #e8ad68; }
-.compare-tray { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(960px, calc(100% - 48px)); background: #131518; border: 1px solid #343940; border-radius: 12px; padding: 16px; z-index: 40; }
+.cmp-toggle, .fav-toggle { background: var(--color-control); color: var(--color-muted); border: 1px solid var(--color-icon); border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.cmp-toggle.on { color: var(--color-blue); border-color: var(--color-blue); }
+.fav-toggle.on { color: var(--color-warning); border-color: var(--color-warning-border); }
+.compare-tray { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(960px, calc(100% - 48px)); background: var(--color-surface); border: 1px solid var(--color-icon); border-radius: 12px; padding: 16px; z-index: 40; }
 .compare-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.compare-head strong { color: #fff; }
-.compare-head button { background: #1c2129; color: #a3aab5; border: 1px solid #475161; padding: 6px 12px; cursor: pointer; }
+.compare-head strong { color: var(--color-text); }
+.compare-head button { background: var(--color-control); color: var(--color-muted); border: 1px solid var(--color-border); padding: 6px 12px; cursor: pointer; }
 .compare-scroll { overflow-x: auto; }
-.compare-table { border-collapse: collapse; width: 100%; font-size: 13px; color: #e8ebf0; }
-.compare-table th, .compare-table td { padding: 8px 12px; border-bottom: 1px solid #343940; text-align: left; white-space: nowrap; }
-.compare-table th { color: #a3aab5; font-weight: 400; }
-.browse-down {
-  position: absolute;
-  bottom: 48px;
-  background: none;
-  color: #7d838c;
-  font-size: 24px;
-  padding: 10px;
-}
+.compare-selected { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.selection-notice { color: var(--color-muted); font-size: 13px; line-height: 1.6; margin-bottom: 12px; }
+.compare-table { border-collapse: collapse; width: 100%; font-size: 13px; color: var(--color-strong); }
+.compare-table th, .compare-table td { padding: 8px 12px; border-bottom: 1px solid var(--color-icon); text-align: left; white-space: nowrap; }
+.compare-table th { color: var(--color-muted); font-weight: 400; }
 .results-stage {
   min-height: 100svh;
-  padding: 120px max(32px, 4vw) 160px;
-  scroll-margin-top: 0;
-  background: transparent;
+  padding: 28px max(32px, 4vw) 160px;
+  scroll-margin-top: calc(var(--nav-height) + 24px);
 }
 .company-grid {
   display: grid;
@@ -827,7 +848,7 @@ onBeforeUnmount(() => {
 }
 .company-card {
   position: relative;
-  border-top: 1px dotted #626974;
+  border-top: 1px dotted var(--color-rule-dark);
   padding-top: 24px;
   transition:
     translate 0.4s var(--ease-out),
@@ -864,8 +885,8 @@ onBeforeUnmount(() => {
 .card-arrow {
   width: 34px;
   height: 34px;
-  background: #343940;
-  color: white;
+  background: var(--color-icon);
+  color: var(--color-text);
   display: grid;
   place-items: center;
   flex: none;
@@ -887,20 +908,24 @@ onBeforeUnmount(() => {
   color: var(--color-muted);
   margin-top: 18px;
 }
+.card-facts { margin: 14px 0 0; display: grid; gap: 8px; font-size: 14px; line-height: 1.6; }
+.card-facts div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
+.card-facts dt { color: var(--color-muted); }
+.card-facts dd { margin: 0; color: var(--color-strong); overflow-wrap: anywhere; }
 .brand-panel {
-  margin-top: 44px;
-  aspect-ratio: 1.05;
+  margin-top: 20px;
+  aspect-ratio: 1.8;
   background: #222529;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 28px 24px 84px;
+  padding: 20px 24px;
   overflow: hidden;
 }
 .brand-panel img {
-  width: min(100%, 210px);
-  height: 160px;
+  width: min(100%, 160px);
+  height: 82px;
   object-fit: contain;
   filter: grayscale(1) invert(1) contrast(3);
   mix-blend-mode: screen;
@@ -912,8 +937,8 @@ onBeforeUnmount(() => {
   filter: brightness(0) invert(1);
 }
 .brand-panel img.logo-small {
-  width: 76px;
-  height: 76px;
+  width: 56px;
+  height: 56px;
 }
 .brand-fallback {
   font-size: clamp(18px, 1.7vw, 28px);
@@ -923,26 +948,26 @@ onBeforeUnmount(() => {
   color: #f1f2f5;
 }
 .score-corner {
-  position: absolute;
-  right: 20px;
-  bottom: 18px;
-  text-align: right;
+  margin-top: 18px;
+  text-align: left;
 }
 .score-corner strong {
-  font-size: clamp(36px, 3vw, 52px);
+  display: block;
+  margin-top: 8px;
+  font-size: clamp(26px, 2.2vw, 36px);
   color: var(--color-blue);
   font-weight: 400;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.score-corner span {
-  display: block;
-  margin-top: 6px;
-  color: #a3aab5;
-  font-size: 11px;
+.score-label, .score-meta {
+  color: var(--color-muted);
+  font-size: 13px;
 }
+.score-corner small { font-size: 14px; margin-left: 6px; color: var(--color-muted); }
+.score-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-top: 10px; }
 .result-message {
-  color: #b5bac3;
+  color: var(--color-muted);
   padding: 64px 0;
   font-size: 18px;
 }
@@ -955,9 +980,9 @@ onBeforeUnmount(() => {
   color: var(--color-muted);
 }
 .rules-dialog {
-  background: #131518;
-  color: white;
-  border: 1px solid #343940;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-icon);
   width: min(780px, calc(100% - 32px));
   max-height: 85svh;
   padding: 56px;
@@ -965,7 +990,7 @@ onBeforeUnmount(() => {
   line-height: 1.8;
 }
 .rules-dialog::backdrop {
-  background: #000a;
+  background: var(--color-scrim);
   backdrop-filter: blur(6px);
 }
 .dialog-close {
@@ -973,7 +998,7 @@ onBeforeUnmount(() => {
   right: 18px;
   top: 12px;
   background: none;
-  color: #b4bcc9;
+  color: var(--color-muted);
   font-size: 28px;
 }
 .rules-eyebrow {
@@ -991,7 +1016,7 @@ onBeforeUnmount(() => {
 }
 .rules-intro > p,
 .rule-section > p {
-  color: #a8b0bd;
+  color: var(--color-muted);
   font-size: 16px;
   line-height: 1.95;
   max-width: 600px;
@@ -1025,12 +1050,12 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #343940;
+  border-bottom: 1px solid var(--color-icon);
   padding: 16px 0;
 }
 .weight-list dt {
   font-size: 16px;
-  color: #d7dce4;
+  color: var(--color-strong);
 }
 .weight-list dd {
   margin: 0;
@@ -1048,20 +1073,20 @@ onBeforeUnmount(() => {
 .rule-explanation h4,
 .band-group h4 {
   font-size: 16px;
-  color: #e1e5ec;
+  color: var(--color-strong);
   font-weight: 400;
   margin: 24px 0 8px;
 }
 .rule-explanation p,
 .band-group p {
   font-size: 15px;
-  color: #9ca6b6;
+  color: var(--color-muted);
   line-height: 1.9;
 }
 .score-bands {
   margin-top: 28px;
-  border-top: 1px solid #343940;
-  border-bottom: 1px solid #343940;
+  border-top: 1px solid var(--color-icon);
+  border-bottom: 1px solid var(--color-icon);
 }
 .score-bands summary {
   display: flex;
@@ -1070,7 +1095,7 @@ onBeforeUnmount(() => {
   list-style: none;
   cursor: pointer;
   padding: 18px 0;
-  color: #c4ccda;
+  color: var(--color-muted);
   font-size: 15px;
 }
 .score-bands summary::-webkit-details-marker {
@@ -1098,7 +1123,7 @@ onBeforeUnmount(() => {
 }
 .band-group th {
   text-align: left;
-  color: #8792a3;
+  color: var(--color-muted);
   font-weight: 400;
   font-size: 14px;
 }
@@ -1109,27 +1134,27 @@ onBeforeUnmount(() => {
 .band-group th,
 .band-group td {
   padding: 10px 0;
-  border-bottom: 1px solid #292f38;
+  border-bottom: 1px solid var(--color-icon);
 }
 .band-group td {
-  color: #b6bfcd;
+  color: var(--color-muted);
 }
 .scoring-formula {
   margin: 22px 0;
   padding: 20px 24px;
   border-left: 2px solid var(--color-blue);
-  background: #191d24;
-  color: #d9e2f2;
+  background: var(--color-control);
+  color: var(--color-strong);
   font: 13px/1.9 var(--font-mono);
   overflow-wrap: anywhere;
 }
 .rules-footnote {
-  border-top: 1px solid #343940;
+  border-top: 1px solid var(--color-icon);
   margin-top: 44px;
   padding-top: 22px;
   font-size: 14px;
   line-height: 1.9;
-  color: #818d9f;
+  color: var(--color-muted);
 }
 .rules-footnote a {
   display: inline-block;
@@ -1166,7 +1191,7 @@ onBeforeUnmount(() => {
     padding: 0 16px;
   }
   .results-stage {
-    padding: 96px 24px;
+    padding: 24px 24px 96px;
   }
   .input-wrap {
     padding: 0 16px;
@@ -1175,7 +1200,7 @@ onBeforeUnmount(() => {
   .input-wrap input {
     font-size: 16px;
   }
-  .input-wrap kbd {
+  .search-shortcut {
     display: none;
   }
 }
@@ -1204,16 +1229,13 @@ onBeforeUnmount(() => {
     row-gap: 72px;
   }
   .brand-panel {
-    aspect-ratio: 1.25;
+    aspect-ratio: 2;
   }
   .score-corner strong {
-    font-size: 48px;
+    font-size: 32px;
   }
   .rules-dialog {
     padding: 40px 24px;
-  }
-  .search-stage {
-    min-height: 560px;
   }
 }
 </style>

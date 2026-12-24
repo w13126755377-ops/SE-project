@@ -16,3 +16,34 @@
   --motion-hover:.4s; --motion-stagger:10ms;
 }
 :root[data-motion='reduced']{--motion-hover:0s;--motion-stagger:0ms}
+
+:root {
+  --color-control: #17191d;
+  --color-border: #475161;
+  --color-strong: #e8ebf0;
+  --color-link: #a9c2ff;
+  --color-warning: #ffd198;
+  --color-warning-border: #e8ad68;
+  --color-warning-surface: #4a3a22;
+  --color-success: #7fd0a0;
+  --color-scrim: #000a;
+}
+
+:root[data-theme='light'] {
+  --color-page: #f4f6fa;
+  --color-surface: #fff;
+  --color-control: #f2f5fa;
+  --color-icon: #dce4ef;
+  --color-border: #b8c5d6;
+  --color-text: #18243a;
+  --color-strong: #202e45;
+  --color-muted: #526078;
+  --color-blue: #315bcc;
+  --color-link: #244dbb;
+  --color-rule-dark: #a2b0c4;
+  --color-warning: #794000;
+  --color-warning-border: #b67529;
+  --color-warning-surface: #fff0dc;
+  --color-success: #17663d;
+  --color-scrim: #16233d73;
+}

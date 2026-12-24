@@ -19,6 +19,8 @@ export interface Dimension {
 export interface Score {
   enterprise_id: number
   name: string
+  region?: string | null
+  employee_scale?: string | null
   total_score: number
   score_upper_bound: number
   coverage: number
