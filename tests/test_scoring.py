@@ -19,7 +19,9 @@ class ScoringTests(unittest.TestCase):
         return row
 
     def test_weighted_result_and_explanation(self):
-        result = evaluate(self.sample(), "半导体设备", DAY)
+        result = evaluate(self.sample(region="浙江省杭州市"), "半导体设备", DAY)
+        self.assertEqual(result['region'], "浙江省杭州市")
+        self.assertEqual(result['employee_scale'], "500-999 人")
         self.assertEqual(result["total_score"], 91.5)
         self.assertEqual(result["coverage"], 1)
         self.assertEqual(result["score_upper_bound"], 91.5)

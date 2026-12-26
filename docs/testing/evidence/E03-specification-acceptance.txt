@@ -1,0 +1,52 @@
+<repo>\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+test_fr01_duplicate_credit_code_preserves_original_record (test_specification.SpecificationAcceptanceTests.test_fr01_duplicate_credit_code_preserves_original_record) ... FAIL
+test_fr07_sample_has_required_material_and_equipment_gaps (test_specification.SpecificationAcceptanceTests.test_fr07_sample_has_required_material_and_equipment_gaps) ... FAIL
+test_fr10_planning_tasks_equal_diagnosed_shortages (test_specification.SpecificationAcceptanceTests.test_fr10_planning_tasks_equal_diagnosed_shortages) ... FAIL
+
+======================================================================
+FAIL: test_fr01_duplicate_credit_code_preserves_original_record (test_specification.SpecificationAcceptanceTests.test_fr01_duplicate_credit_code_preserves_original_record)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<test-worktree>\tests\acceptance\test_specification.py", line 27, in test_fr01_duplicate_credit_code_preserves_original_record
+    self.assertEqual(
+    ~~~~~~~~~~~~~~~~^
+        (result["updated"], result["skipped"], current["dimensions"]["经营规模"]["employee_scale"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        (0, 1, original["employee_scale"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+AssertionError: Tuples differ: (1, 0, '测试覆盖值') != (0, 1, '500-999 人')
+
+First differing element 0:
+1
+0
+
+- (1, 0, '测试覆盖值')
++ (0, 1, '500-999 人')
+
+======================================================================
+FAIL: test_fr07_sample_has_required_material_and_equipment_gaps (test_specification.SpecificationAcceptanceTests.test_fr07_sample_has_required_material_and_equipment_gaps)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<test-worktree>\tests\acceptance\test_specification.py", line 35, in test_fr07_sample_has_required_material_and_equipment_gaps
+    self.assertTrue({"半导体设备", "半导体材料"}.issubset(gaps), f"实际配套缺口：{sorted(gaps)}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 实际配套缺口：['先进封装', '半导体设备', '晶圆制造']
+
+======================================================================
+FAIL: test_fr10_planning_tasks_equal_diagnosed_shortages (test_specification.SpecificationAcceptanceTests.test_fr10_planning_tasks_equal_diagnosed_shortages)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<test-worktree>\tests\acceptance\test_specification.py", line 40, in test_fr10_planning_tasks_equal_diagnosed_shortages
+    self.assertEqual({task["segment"] for task in tasks}, {item["segment"] for item in diagnosis["shortages"]})
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Items in the first set but not the second:
+'半导体材料'
+'芯片设计'
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.104s
+
+FAILED (failures=3)

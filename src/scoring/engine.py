@@ -95,6 +95,7 @@ def evaluate(enterprise, target_segment, as_of=None, weights=None):
     total = sum(d['score'] * d['weight'] for d in dimensions if d['score'] is not None)
     coverage = sum(d['weight'] for d in dimensions if d['score'] is not None)
     return dict(enterprise_id=enterprise.get('id'), name=enterprise.get('name'),
+        region=enterprise.get('region'), employee_scale=enterprise.get('employee_scale'),
         rule_version=config['version'], target_segment=target_segment, as_of=as_of.isoformat(),
         total_score=rounded(total), score_upper_bound=rounded(total + (1 - coverage) * 100),
         score_kind='complete' if not missing else 'evidence_lower_bound',

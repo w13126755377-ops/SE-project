@@ -1,0 +1,23 @@
+
+> investment-platform-web@0.1.0 test
+> vitest run --reporter=verbose
+
+
+ RUN  v4.1.12 <test-worktree>/frontend
+
+ ✓ src/api/client.test.ts > shared API boundary > unwraps successful backend response 2ms
+ ✓ src/api/client.test.ts > shared API boundary > rejects business errors even under HTTP 200 0ms
+ ✓ src/api/client.test.ts > shared API boundary > encodes Chinese filters and excludes empty filters 0ms
+ ✓ src/api/client.test.ts > shared API boundary > does not treat an HTTP failure as data 0ms
+ ✓ src/api/scoring.test.ts > combines all segments then sorts the full result, preserving query and cancellation 15ms
+ ✓ src/api/scoring.test.ts > queries only the selected segment and surfaces backend errors 1ms
+ ✓ src/pages/specialist/useEnterpriseSelection.test.ts > specialist selections > retains selected company data when search results are replaced 2ms
+ ✓ src/pages/specialist/useEnterpriseSelection.test.ts > specialist selections > limits comparison to three, explains the limit, and supports individual removal 1ms
+ ✓ src/pages/specialist/useEnterpriseSelection.test.ts > specialist selections > restores favorites after page recreation and persists removal 0ms
+ ✓ src/pages/specialist/useEnterpriseSelection.test.ts > specialist selections > recovers from a damaged cache and rejects invalid saved IDs 0ms
+ ✓ src/pages/specialist/useEnterpriseSelection.test.ts > specialist selections > keeps current-page favorites usable when browser storage is blocked 0ms
+
+ Test Files  3 passed (3)
+      Tests  11 passed (11)
+   Start at  19:09:58
+   Duration  583ms (transform 101ms, setup 0ms, import 212ms, tests 25ms, environment 0ms)

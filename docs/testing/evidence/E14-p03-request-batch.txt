@@ -1,0 +1,22 @@
+{"reason":"three-active-requests","requests":3,"arrivals":[1798122443379,1798122443633,1798122443897],"release":1798122443897}
+[
+  {
+    "plan_id": "PL-2026-0001",
+    "enterprise_id": 40,
+    "enterprise_name": "浙江晶盛机电股份有限公司",
+    "status": "draft"
+  },
+  {
+    "plan_id": "PL-2026-0003",
+    "enterprise_id": 9,
+    "enterprise_name": "杭州长川科技股份有限公司",
+    "status": "draft"
+  },
+  {
+    "plan_id": "PL-2026-0002",
+    "enterprise_id": 9,
+    "enterprise_name": "杭州长川科技股份有限公司",
+    "status": "draft"
+  }
+]
+Verified unique plan IDs and expected enterprise mapping.
